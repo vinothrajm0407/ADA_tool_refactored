@@ -3,6 +3,8 @@ import { useApp } from '../../context/AppContext';
 import { apiFetch } from '../../utils/api';
 import { useAutoFixSupport, autoFixUnavailableReason } from '../../utils/autoFixSupport';
 import { nsAutoFixKey } from './scanUtils';
+import { getRuleTitle } from '../../config/axeFixGuidance';
+import { trackJob } from '../../utils/jobs';
 
 const PAGE_KEY = 'fixpage';
 
@@ -44,11 +46,12 @@ export default function FixPageBar({ violations, pageUrl, sessionId }) {
     }
     let data;
     try {
-      const res = await apiFetch('/api/auto-fix-page', {
+      const label = targets.length === 1 ? `Retry: ${getRuleTitle(targets[0].id, targets[0].help)}`
+        : `Fix all ${targets.length} problems on ${(() => { try { return new URL(pageUrl).pathname; } catch { return pageUrl; } })()}`;
+      data = await trackJob(label, apiFetch('/api/auto-fix-page', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ page_url: pageUrl, violations: targets.map(v => ({ rule: v, nodes: fixableNodes(v) })) }),
-      });
-      data = await res.json();
+      }).then(r => r.json()));
       if (!data.ok) data = { status: 'failed', error: data.error || 'Fix all failed', by_rule: {} };
     } catch {
       data = { status: 'failed', error: 'Could not reach the server', by_rule: {} };
@@ -67,7 +70,7 @@ export default function FixPageBar({ violations, pageUrl, sessionId }) {
       if (mapped.some(r => r.status === 'verified')) fixed += 1;
       const failedEls = mapped.filter(r => r.status === 'failed');
       if (failedEls.length) {
-        leftovers.push({ id: v.id, help: v.help || v.id, error: failedEls[0].error, failed: failedEls.length, total: nodes.length });
+        leftovers.push({ id: v.id, help: getRuleTitle(v.id, v.help), error: failedEls[0].error, failed: failedEls.length, total: nodes.length });
       }
       updateSessionAutoFix(sessionId, rowKey(v, nodes), nodes.length >= 2
         ? { status: 'done', results: mapped }
@@ -101,7 +104,7 @@ export default function FixPageBar({ violations, pageUrl, sessionId }) {
           </button>
         )}
       </div>
-      {running && <p className="text-[11.5px] text-body mt-1.5">Finding each issue in the code, building once and re-scanning the page — this takes a few minutes. Each issue below updates when it’s done.</p>}
+      {running && <p className="text-[11.5px] text-body mt-1.5">Finding each issue in the code, building once and re-scanning the page — this takes a few minutes. Each issue below updates when it’s done. You can leave this page — the bell at the top tells you when it’s done.</p>}
       {page.status === 'done' && (
         page.pr_url ? (
           <p className="text-[12px] mt-1.5 flex items-center gap-1.5 flex-wrap text-sage font-semibold">

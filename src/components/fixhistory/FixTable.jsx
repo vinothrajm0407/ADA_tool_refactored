@@ -1,5 +1,6 @@
 import { ChevronUp, ChevronDown, Image } from 'lucide-react';
 import { prStateOf, isFailed, groupBySite, approvalOf, isReviewable, waitingDays, REMINDER_DAYS } from './fixHistoryUtils';
+import { getRuleTitle } from '../../config/axeFixGuidance';
 
 export function formatDate(iso, withTime = true) {
   if (!iso) return '—';
@@ -44,7 +45,7 @@ export function WaitingNote({ fix }) {
 }
 
 const COLUMNS = [
-  ['rule', 'Rule'], ['page', 'Page'], ['fixedBy', 'Fixed by'], ['status', 'Status'], ['pr', 'PR / approval'],
+  ['rule', 'Problem'], ['page', 'Page'], ['fixedBy', 'Fixed by'], ['status', 'Status'], ['pr', 'PR / approval'],
   ['approved', 'Approved by'], ['merged', 'Merged'], ['date', 'Fixed on'],
 ];
 
@@ -60,16 +61,17 @@ function Rows({ fixes, onOpen, selectedId, showFixedBy, picked }) {
         <td className="pl-3 py-2.5 w-8" onClick={e => e.stopPropagation()}>
           {isReviewable(f) && (
             <input type="checkbox" className="accent-teal w-4 h-4 cursor-pointer" checked={picked.ids.has(f.id)}
-              onChange={() => picked.toggle(f)} aria-label={`Select ${f.rule_id} fix ${f.id} for a bulk decision`} />
+              onChange={() => picked.toggle(f)} aria-label={`Select fix ${f.id} (${getRuleTitle(f.rule_id, f.help)}) for a bulk decision`} />
           )}
         </td>
       )}
       <td className="px-3 py-2.5">
         <button type="button" onClick={e => { e.stopPropagation(); onOpen(f); }}
-          className="font-mono text-[11.5px] font-semibold text-ink hover:text-teal hover:underline text-left"
-          aria-label={`Open details for ${f.rule_id} fix ${f.id}`}>
-          {f.rule_id}
+          className="text-[12.5px] font-semibold text-ink hover:text-teal hover:underline text-left"
+          aria-label={`Open details for fix ${f.id}: ${getRuleTitle(f.rule_id, f.help)}`}>
+          {getRuleTitle(f.rule_id, f.help)}
         </button>
+        <span className="block font-mono text-[10.5px] text-body">{f.rule_id}</span>
         {f.has_proof && <Image size={11} className="inline ml-1.5 text-teal" aria-label="has before/after proof" />}
         {f.source_pages && <p className="text-[10.5px] font-semibold text-teal whitespace-nowrap">At the source · {f.source_pages} pages</p>}
         {f.page_fix_issues > 1 && <p className="text-[10.5px] font-semibold text-teal whitespace-nowrap">Fix all · {f.page_fix_issues} issues, one PR</p>}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { GitBranch, RefreshCw, FileText, Download, Search, Layers, ShieldCheck, Check, Ban, MessageSquareWarning, X } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { OPEN_PR_KEY } from '../context/AppContext';
 import PageHeader from '../components/ui/PageHeader';
 import ActivityTimeline from '../components/fixhistory/ActivityTimeline';
 import FixSummary from '../components/fixhistory/FixSummary';
@@ -128,7 +129,14 @@ export default function FixHistoryPage() {
     try {
       const res  = await apiFetch(`/api/fixes?limit=1000${refresh ? '&refresh=1' : ''}`);
       const data = await res.json();
-      if (data.ok) { setFixes(data.fixes || []); setRole(data.role || 'developer'); setMe(data.me ?? null); }
+      if (data.ok) {
+        setFixes(data.fixes || []); setRole(data.role || 'developer'); setMe(data.me ?? null);
+        // opened from an email link: show that fix straight away
+        let pr = null;
+        try { pr = sessionStorage.getItem(OPEN_PR_KEY); sessionStorage.removeItem(OPEN_PR_KEY); } catch {}
+        const linked = pr && (data.fixes || []).find(f => f.pr_url === pr);
+        if (linked) setSelected(linked);
+      }
     } catch {} finally { setLoading(false); }
   }, []);
 
@@ -254,7 +262,7 @@ export default function FixHistoryPage() {
                   <span className="relative block">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
                     <input type="search" value={filters.q} onChange={e => set('q')(e.target.value)}
-                      placeholder="Rule, page, element, file, person…"
+                      placeholder="Problem, page, element, file, person…"
                       className="w-full pl-8 pr-3 py-2 text-sm border border-gray-200 rounded-lg" />
                   </span>
                 </label>

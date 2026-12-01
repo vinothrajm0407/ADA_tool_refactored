@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
-import { Menu, Bell, LogOut, ChevronDown } from 'lucide-react';
+import { Menu, LogOut, ChevronDown } from 'lucide-react';
+import JobsBell from './JobsBell';
 import { useApp } from '../../context/AppContext';
 import BrandLogo from '../ui/BrandLogo';
 
@@ -126,13 +127,7 @@ export default function AppHeader() {
       {/* Right action group */}
       <div className="flex items-center gap-2 ml-auto">
         {/* Notifications bell */}
-        <button
-          className="btn-ghost p-2 rounded-2xl relative"
-          aria-label="Notifications"
-        >
-          <Bell className="w-5 h-5 text-ink" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-coral" />
-        </button>
+        <JobsBell />
 
         {/* User avatar + dropdown */}
         <div className="relative" ref={menuRef}>

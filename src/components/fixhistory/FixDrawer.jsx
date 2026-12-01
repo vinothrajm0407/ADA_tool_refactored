@@ -4,6 +4,8 @@ import { apiFetch } from '../../utils/api';
 import FixProof from '../ui/FixProof';
 import { formatDate, StatusBadge, PrBadge, WaitingNote } from './FixTable';
 import { prStateOf, isFailed, daysBetween, approvalOf } from './fixHistoryUtils';
+import { getRuleTitle, getRuleWho } from '../../config/axeFixGuidance';
+import { diffParts } from '../../utils/diffText';
 
 function Step({ done, warn, label, children }) {
   return (
@@ -19,17 +21,27 @@ function Step({ done, warn, label, children }) {
   );
 }
 
-function Code({ label, text, tone }) {
-  if (!text) return null;
+// The code around the fix, with only the changed part marked: red struck = removed, green = added.
+function CodeDiff({ before, after }) {
+  const d = diffParts(before, after);
+  const quote = t => (t.trim().length > 90 ? `${t.trim().slice(0, 90)}…` : t.trim());
   return (
-    <div>
-      <p className={`text-[10.5px] font-semibold uppercase tracking-wide mb-1 ${tone}`}>{label}</p>
-      <pre className="text-[11px] bg-gray-50 border border-gray-100 rounded-lg p-2.5 whitespace-pre-wrap break-all max-h-40 overflow-auto">{text}</pre>
+    <div className="space-y-2">
+      <ul className="text-[12px] text-ink m-0 pl-4 space-y-0.5">
+        {d.removed.trim() && <li><b className="text-coral">Removed:</b> <code className="font-mono text-[11px] bg-coral/10 px-1 rounded break-all">{quote(d.removed)}</code></li>}
+        {d.added.trim() && <li><b className="text-sage">Added:</b> <code className="font-mono text-[11px] bg-sage/15 px-1 rounded break-all">{quote(d.added)}</code></li>}
+        {!d.removed.trim() && !d.added.trim() && <li>Only spacing changed.</li>}
+      </ul>
+      <pre className="text-[11px] bg-gray-50 border border-gray-100 rounded-lg p-2.5 whitespace-pre-wrap break-all max-h-48 overflow-auto m-0">
+        <span className="text-body">{d.same}</span>
+        {d.removed && <del className="bg-coral/15 text-coral" aria-label="removed">{d.removed}</del>}
+        {d.added && <ins className="bg-sage/20 text-ink no-underline font-semibold" aria-label="added">{d.added}</ins>}
+        <span className="text-body">{d.end}</span>
+      </pre>
+      <p className="text-[10.5px] text-gray-400 m-0">Green = added by the fix, red struck-through = removed. Grey = the code around it, unchanged.</p>
     </div>
   );
 }
-
-const REVIEW_LABEL = { changes_requested: 'Changes requested', resubmitted: 'Resubmitted', approved: 'Approved', rejected: 'Rejected' };
 
 // Approver only: approve (merges the PR), request changes (PR stays open, back to
 // the developer) or reject (closes it). A comment is required for the last two.
@@ -55,7 +67,7 @@ function ReviewPanel({ fix, onReviewed }) {
     <section className="bg-white rounded-2xl border-2 border-amber/40 p-4 space-y-3" aria-label="Approve or reject this fix">
       <div>
         <h3 className="text-[13px] font-semibold text-ink">Your approval is needed</h3>
-        <p className="text-[12px] text-body">Check the code change and the before/after proof below.
+        <p className="text-[12px] text-body">Check the code change and the before/after proof above.
           {fix.fixed_by && <> Fixed by <b className="text-ink">{fix.fixed_by}</b>.</>}</p>
         <p className="text-[11px] text-body mt-1">Your decision is made with <b className="text-ink">your own</b> connected git account:
           approving posts an approval review on the pull request, then merges it.</p>
@@ -169,6 +181,27 @@ export default function FixDrawer({ fix, onClose, isApprover = false, currentUse
   const canResubmit = pr === 'open' && approval === 'changes_requested'
     && (!isApprover || (currentUserId != null && fix.user_id === currentUserId));
 
+  const evidence = (
+    <>
+          {(p.code_before || p.code_after) && (
+            <section className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
+              <h3 className="text-[13px] font-semibold text-ink">What the fix changed in the code{(fix.file || p.file) && <span className="font-mono font-normal text-[11px] text-teal"> · {fix.file || p.file}</span>}</h3>
+              <CodeDiff before={p.code_before} after={p.code_after} />
+            </section>
+          )}
+
+          {proof === 'loading' && <p className="text-[12px] text-body">Loading before/after proof…</p>}
+          {proof === 'error' && <p className="text-[12px] text-coral">Could not load the proof for this fix.</p>}
+          {proof && typeof proof === 'object' && (
+            <section>
+              <h3 className="text-[13px] font-semibold text-ink mb-2">Before / after proof</h3>
+              <FixProof proof={proof} />
+            </section>
+          )}
+          {!fix.has_proof && !failed && <p className="text-[12px] text-body">No before/after screenshots were saved for this fix (it was made before proof capture existed).</p>}
+    </>
+  );
+
   return (
     <>
       <div className="fixed inset-0 bg-black/20 z-40" onClick={onClose} aria-hidden="true" />
@@ -178,8 +211,9 @@ export default function FixDrawer({ fix, onClose, isApprover = false, currentUse
           <div className="min-w-0">
             <p className="text-[11px] text-body">Fix #{fix.id}</p>
             <h2 id="fix-drawer-title" className="text-[16px] font-bold text-ink">
-              {fix.help || p.help || fix.rule_id}
+              {getRuleTitle(fix.rule_id, fix.help || p.help)}
             </h2>
+            {getRuleWho(fix.rule_id) && <p className="text-[12.5px] text-body m-0">{getRuleWho(fix.rule_id)}</p>}
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               <span className="font-mono text-[11px] font-semibold bg-gray-100 px-2 py-0.5 rounded">{fix.rule_id}</span>
               <StatusBadge fix={fix} /> <PrBadge fix={fix} /> <WaitingNote fix={fix} />
@@ -207,6 +241,8 @@ export default function FixDrawer({ fix, onClose, isApprover = false, currentUse
             <p role="status" className={`text-[12px] rounded-xl px-3 py-2 border ${notice.ok
               ? 'text-sage bg-sage/10 border-sage/20' : 'text-ink bg-amber/10 border-amber/30'}`}>{notice.text}</p>
           )}
+          {/* an Approver sees the proof first, then decides — no need to open GitHub */}
+          {canReview && evidence}
           {canReview && <ReviewPanel fix={fix} onReviewed={reviewed} />}
           {canResubmit && <ResubmitPanel fix={fix} onReviewed={onReviewed} />}
 
@@ -262,23 +298,7 @@ export default function FixDrawer({ fix, onClose, isApprover = false, currentUse
             )}
           </section>
 
-          {(p.code_before || p.code_after) && (
-            <section className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
-              <h3 className="text-[13px] font-semibold text-ink">Code change</h3>
-              <Code label="Before" text={p.code_before} tone="text-coral" />
-              <Code label="After" text={p.code_after} tone="text-sage" />
-            </section>
-          )}
-
-          {proof === 'loading' && <p className="text-[12px] text-body">Loading before/after proof…</p>}
-          {proof === 'error' && <p className="text-[12px] text-coral">Could not load the proof for this fix.</p>}
-          {proof && typeof proof === 'object' && (
-            <section>
-              <h3 className="text-[13px] font-semibold text-ink mb-2">Before / after proof</h3>
-              <FixProof proof={proof} />
-            </section>
-          )}
-          {!fix.has_proof && !failed && <p className="text-[12px] text-body">No before/after screenshots were saved for this fix (it was made before proof capture existed).</p>}
+          {!canReview && evidence}
         </div>
       </aside>
     </>

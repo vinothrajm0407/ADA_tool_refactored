@@ -4,9 +4,10 @@ import { ChevronRight, ChevronDown, Shield, Users, Clock, ExternalLink, Sparkles
 import { useApp } from '../../context/AppContext'
 import {
   getRuleFixTips, getRuleWhyMatters, splitFailureSummary,
-  getRuleEffort, getRuleImpactedUsers, getRuleCodePair, getRuleValidationSteps,
+  getRuleEffort, getRuleImpactedUsers, getRuleCodePair, getRuleValidationSteps, getRuleTitle, getRuleWho,
 } from '../../config/axeFixGuidance'
 import { formatDateTime } from '../../utils/format'
+import { trackJob } from '../../utils/jobs'
 import IncompleteList from '../newscan/IncompleteList'
 import FixProof from '../ui/FixProof'
 import { useAutoFixSupport, autoFixUnavailableReason } from '../../utils/autoFixSupport'
@@ -152,7 +153,7 @@ function ImpactBadge({ impact }) {
 }
 
 function formatRuleTitle(rule) {
-  if (rule?.help && typeof rule.help === 'string') return rule.help
+  if (rule?.id || rule?.help) return getRuleTitle(rule.id, typeof rule.help === 'string' ? rule.help : undefined)
   const rawId = (rule?.id || '').toString().trim()
   if (!rawId) return 'Accessibility issue'
   return rawId
@@ -214,12 +215,11 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
     setAutoFixState('running')
     setAutoFixResult(null)
     try {
-      const res  = await apiFetch('/api/auto-fix', {
+      const data = await trackJob(`Fix: ${getRuleTitle(rule.id, rule.help)}`, apiFetch('/api/auto-fix', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ page_url: pageUrl, rule, node: rule.nodes?.[0] || {} }),
-      })
-      const data = await res.json()
+      }).then(r => r.json()))
       setAutoFixResult(data.ok ? data : { status: 'failed', error: data.error || 'Auto-Fix failed', steps: [] })
     } catch {
       setAutoFixResult({ status: 'failed', error: 'Could not reach the server', steps: [] })
@@ -263,7 +263,7 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
                 </span>
               </>
             ) : (
-              <span className="text-[11px] text-body">WCAG 2.1 AA</span>
+              <span className="text-[11px] text-body">WCAG 2.2 AA</span>
             )}
           </div>
         </div>
@@ -524,8 +524,8 @@ export default function ADAResultsView({ initialResult = null, processResult = n
   const effectiveProcessResult = loadedScanResult ?? processResult
   const displayResult = loadedScanResult?.axeResult ?? result ?? initialResult
   const scanProfile = effectiveProcessResult?.includeBestPractices
-    ? 'WCAG 2.1 AA + Best Practices'
-    : 'WCAG 2.1 AA'
+    ? 'WCAG 2.2 AA + Best Practices'
+    : 'WCAG 2.2 AA'
   const screenshotData = displayResult?.screenshot && typeof displayResult.screenshot === 'string'
     ? displayResult.screenshot.trim()
     : ''
@@ -576,6 +576,7 @@ export default function ADAResultsView({ initialResult = null, processResult = n
     const matchSearch =
       !search ||
       (v.id && v.id.toLowerCase().includes(search.toLowerCase())) ||
+      getRuleTitle(v.id).toLowerCase().includes(search.toLowerCase()) ||
       (v.description && v.description.toLowerCase().includes(search.toLowerCase())) ||
       (v.help && v.help.toLowerCase().includes(search.toLowerCase()))
     return matchImpact && matchSearch
@@ -842,7 +843,7 @@ export default function ADAResultsView({ initialResult = null, processResult = n
               <div className="flex flex-wrap gap-4 items-center mb-5">
                 <input
                   type="search"
-                  placeholder="Search by rule id or description"
+                  placeholder="Search problems, e.g. button has no name"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="flex-1 min-w-[200px] px-3.5 py-2.5 border border-gray-200 rounded-lg bg-white text-ink text-[15px] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal transition-colors"
@@ -920,6 +921,7 @@ export default function ADAResultsView({ initialResult = null, processResult = n
                             <span className="font-semibold text-[14.8px] text-ink overflow-hidden text-ellipsis whitespace-nowrap">
                               {formatRuleTitle(rule)}
                             </span>
+                            {getRuleWho(rule.id) && <span className="text-[12.5px] text-body">{getRuleWho(rule.id)}</span>}
                             {rule.id && (
                               <span className="font-mono text-[11.2px] text-gray-400 opacity-80">
                                 Rule: {rule.id}

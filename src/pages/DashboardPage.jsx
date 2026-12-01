@@ -11,6 +11,8 @@ import {
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useApp } from '../context/AppContext';
 import ScoreRing from '../components/ui/ScoreRing';
+import SetupChecklist from '../components/ui/SetupChecklist';
+import { getRuleTitle } from '../config/axeFixGuidance';
 
 const SEVERITIES = [
   { key: 'critical', label: 'Critical', hint: 'Blocks users — fix first', bar: 'bg-coral' },
@@ -19,26 +21,7 @@ const SEVERITIES = [
   { key: 'minor',    label: 'Minor',    hint: 'Small annoyance',          bar: 'bg-gray-400' },
 ];
 
-// Plain-English names for the most common axe rule ids; anything else is prettified.
-const RULE_NAMES = {
-  'color-contrast': 'Text is hard to read (low contrast)',
-  'image-alt': 'Images missing alt text',
-  'label': 'Form fields without labels',
-  'button-name': 'Buttons without a name',
-  'link-name': 'Links without a name',
-  'input-button-name': 'Input buttons without a name',
-  'document-title': 'Page has no title',
-  'html-has-lang': 'Page language not set',
-  'frame-title': 'Frames without a title',
-  'target-size': 'Click targets too small',
-  'aria-hidden-focus': 'Hidden content can still be focused',
-  'duplicate-id': 'Duplicate element IDs',
-  'heading-order': 'Headings skip levels',
-  'landmark-one-main': 'Page missing a main area',
-  'region': 'Content outside page landmarks',
-};
-const ruleName = (id) => RULE_NAMES[id]
-  ?? (id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' '));
+const ruleName = (id) => getRuleTitle(id);
 
 const WCAG_NAMES = {
   wcag2a: 'WCAG 2.0 · Level A', wcag2aa: 'WCAG 2.0 · Level AA',
@@ -213,7 +196,6 @@ export default function DashboardPage() {
   ];
 
   const trendKeys = Object.entries(TREND_METRICS).filter(([key]) => key !== 'total_violations');
-  const isFirstRun = !loading && historyItems.length === 0;
 
   /* ─── render ─── */
   return (
@@ -233,20 +215,7 @@ export default function DashboardPage() {
           </button>
         </div>
 
-        {isFirstRun && (
-          <div className="card p-10 text-center">
-            <div className="w-12 h-12 rounded-xl bg-teal/10 flex items-center justify-center mx-auto mb-4">
-              <ScanLine size={22} className="text-teal" />
-            </div>
-            <h2 className="font-heading font-semibold text-lg text-ink">Run your first audit</h2>
-            <p className="text-sm text-body mt-1 mb-5 max-w-md mx-auto">
-              Enter a website address and we&apos;ll check it against WCAG, then show you what to fix and how.
-            </p>
-            <button onClick={() => navigate('new-scan')} className="btn-primary">
-              Start an audit <ArrowRight size={14} />
-            </button>
-          </div>
-        )}
+        <SetupChecklist scanCount={historyItems.length} scansLoading={loading} />
 
         {/* ── HERO: SCORE + SEVERITY ── */}
         <div className="grid lg:grid-cols-[1.1fr_1fr] gap-4">

@@ -18,6 +18,7 @@ import {
 } from './scanUtils';
 import { useApp } from '../../context/AppContext';
 import ScoreRing from '../ui/ScoreRing';
+import { getRuleTitle } from '../../config/axeFixGuidance';
 
 // Inline results for tests started from AssistiveTestDropdown — one collapsible
 // card per module that's running/finished/errored, right on the scan results view.
@@ -382,6 +383,7 @@ export default function ScanResults({ violations, passes, incomplete = [], scanR
         return (
           (v.help        || '').toLowerCase().includes(q) ||
           (v.id          || '').toLowerCase().includes(q) ||
+          getRuleTitle(v.id).toLowerCase().includes(q) ||
           (v.description || '').toLowerCase().includes(q)
         );
       })

@@ -3,6 +3,7 @@ import { X, Loader2, AlertCircle, Copy, Check } from 'lucide-react';
 import ScoreGauge from './ScoreGauge';
 import StatusBadge from './StatusBadge';
 import IssueCard from './IssueCard';
+import { getRuleTitle } from '../../config/axeFixGuidance';
 
 function wcagTagFrom(tags) {
   if (!Array.isArray(tags)) return null;
@@ -54,7 +55,7 @@ function NodeGroups({ nodes }) {
 
 function mapViolationToCard(v) {
   return {
-    title: v.help || v.description || v.id,
+    title: getRuleTitle(v.id, v.help || v.description),
     detail: v.description || '',
     severity: v.impact || 'minor',
     wcag: wcagTagFrom(v.tags),

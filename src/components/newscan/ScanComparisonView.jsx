@@ -1,11 +1,12 @@
 import { X, ArrowRight, Minus } from 'lucide-react';
 import { nsComputeScore, nsScoreGradeInfo, nsBuildSeverityBreakdown } from './scanUtils';
+import { getRuleTitle } from '../../config/axeFixGuidance';
 
 function buildRuleMap(violations) {
   const map = {};
   for (const v of violations) {
     const id = v.id || 'unknown';
-    if (!map[id]) map[id] = { id, title: v.help || v.description || id, count: 0 };
+    if (!map[id]) map[id] = { id, title: getRuleTitle(v.id, v.help || v.description), count: 0 };
     map[id].count += (v.nodes?.length ?? 1);
   }
   return map;

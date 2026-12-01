@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Shield, Users, Clock, ExternalLink, Sparkles, Wand2, Loader2, CheckCircle2, XCircle, GitBranch, Info } from 'lucide-react';
 import {
   getRuleFixTips, getRuleWhyMatters,
-  getRuleEffort, getRuleImpactedUsers, getRuleCodePair, getRuleValidationSteps,
+  getRuleEffort, getRuleImpactedUsers, getRuleCodePair, getRuleValidationSteps, getRuleTitle, getRuleWho,
 } from '../../config/axeFixGuidance';
 import { nsWcagTagToMeta, truncateHtml, P4_EFFORT, nsAutoFixKey } from './scanUtils';
 import ScreenshotModal from './ScreenshotModal';
 import { apiFetch } from '../../utils/api';
+import { trackJob } from '../../utils/jobs';
 import FixProof from '../ui/FixProof';
 import { useAutoFixSupport, autoFixUnavailableReason } from '../../utils/autoFixSupport';
 import { useApp } from '../../context/AppContext';
@@ -32,12 +33,11 @@ function AutoFixControl({ pageUrl, rule, node, sessionId, compact }) {
     updateSessionAutoFix(sessionId, fixKey, { status: 'running', result: null });
     let result;
     try {
-      const res  = await apiFetch('/api/auto-fix', {
+      const data = await trackJob(`Fix: ${getRuleTitle(rule.id, rule.help)}`, apiFetch('/api/auto-fix', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ page_url: pageUrl, rule, node: node || {} }),
-      });
-      const data = await res.json();
+      }).then(r => r.json()));
       result = data.ok ? data : { status: 'failed', error: data.error || 'Auto-Fix failed', steps: [] };
     } catch {
       result = { status: 'failed', error: 'Could not reach the server', steps: [] };
@@ -215,12 +215,11 @@ function FixAllControl({ pageUrl, rule, nodes, sessionId, compact }) {
     updateSessionAutoFix(sessionId, fixAllKey, { status: 'running', results: nodes.map(() => ({ status: 'running' })) });
     let batch;
     try {
-      const res = await apiFetch('/api/auto-fix-batch', {
+      const data = await trackJob(`Fix ${nodes.length}: ${getRuleTitle(rule.id, rule.help)}`, apiFetch('/api/auto-fix-batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ page_url: pageUrl, rule, nodes }),
-      });
-      const data = await res.json();
+      }).then(r => r.json()));
       batch = data.ok ? data : { status: 'failed', error: data.error || 'Auto-Fix failed', results: [] };
     } catch {
       batch = { status: 'failed', error: 'Could not reach the server', results: [] };
@@ -499,7 +498,7 @@ function RecommendedFixCard({ violation, wcagMeta, pageUrl, sessionId }) {
                 </span>
               </>
             ) : (
-              <span className="text-[11px] text-body">WCAG 2.1 AA</span>
+              <span className="text-[11px] text-body">WCAG 2.2 AA</span>
             )}
           </div>
         </div>
@@ -707,8 +706,9 @@ export default function ViolationRow({ violation, pageUrl, sessionId }) {
                 }`}>{P4_EFFORT[violation.id]} Fix</span>
               )}
             </div>
-            <p className="text-sm font-semibold text-ink leading-snug">{violation.help || violation.description}</p>
-            <p className="text-[11px] font-mono text-body mt-0.5">{violation.id}</p>
+            <p className="text-sm font-semibold text-ink leading-snug">{getRuleTitle(violation.id, violation.help || violation.description)}</p>
+            {getRuleWho(violation.id) && <p className="text-[12px] text-body mt-0.5 mb-0">{getRuleWho(violation.id)}</p>}
+            <p className="text-[11px] font-mono text-body mt-0.5" title={violation.help}>{violation.id}</p>
           </div>
         </button>
         <div className="flex items-center gap-2.5 flex-shrink-0">

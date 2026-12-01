@@ -393,7 +393,7 @@ function SecurityTab({ user }) {
 
 export default function SettingsPage() {
   const { user, reducedMotion, setReducedMotion } = useApp();
-  const [activeTab, setActiveTab] = useState('profile');
+  const [activeTab, setActiveTab] = useState(() => (window.location.hash === '#team' ? 'team' : 'profile'));
   const [confirmReset, setConfirmReset] = useState(false);
 
   function handleResetLocalData() {
