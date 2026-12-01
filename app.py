@@ -2734,6 +2734,39 @@ def api_repo_links_list():
     return jsonify({"ok": True, "links": links})
 
 
+def _token_access(provider: str, info: dict, headers, repo_label: str):
+    """(problem, expires_at) for a token that could read the repo.
+    problem: why it still can't open pull requests / merge, or None.
+    expires_at: naive-UTC datetime the token stops working, or None (never / unknown).
+    ponytail: GitHub and GitLab only. A GitHub fine-grained token's own permissions
+    aren't visible here (only the account's role is), so a read-only fine-grained
+    token still passes and fails at the first fix; Bitbucket/Azure get the read check only."""
+    from datetime import datetime
+    problem, expires_at = None, None
+    if provider == "github":
+        if not (info.get("permissions") or {}).get("push", True):
+            problem = (f"This token's GitHub account can only read {repo_label}, so it can't open or merge pull requests. "
+                       "Ask the repo owner to add that account as a collaborator with Write access.")
+        scopes = headers.get("X-OAuth-Scopes")  # only classic tokens send this
+        if scopes is not None and not problem:
+            have = {x.strip() for x in scopes.split(",")}
+            if "repo" not in have and not ("public_repo" in have and not info.get("private")):
+                problem = "This classic token is missing the 'repo' permission. Create a new one with the 'repo' box ticked."
+        raw = headers.get("GitHub-Authentication-Token-Expiration") or ""
+        m = re.match(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})", raw)
+        if m:
+            expires_at = datetime.fromisoformat(f"{m[1]} {m[2]}")
+    elif provider == "gitlab":
+        p = info.get("permissions") or {}
+        level = max((p.get("project_access") or {}).get("access_level", 0), (p.get("group_access") or {}).get("access_level", 0))
+        if p and level < 30:
+            problem = (f"This token's GitLab account can only read {repo_label} — it needs the Developer role or higher "
+                       "to open and merge merge requests.")
+        if info.get("_token_expires_at"):
+            expires_at = datetime.fromisoformat(str(info["_token_expires_at"])[:10])
+    return problem, expires_at
+
+
 @app.route("/api/repo-links", methods=["POST"])
 @require_auth
 def api_repo_links_create():
@@ -2826,8 +2859,8 @@ def api_repo_links_create():
                 },
             )
         try:
-            with urllib.request.urlopen(req, timeout=15):
-                pass
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                info, hdrs = json.loads(resp.read() or b"{}"), resp.headers
         except urllib.error.HTTPError as e:
             logging.warning("Repo link validation failed: %s %s -> %s", e.code, repo_label, e.reason)
             provider_name = {"gitlab": "GitLab", "bitbucket": "Bitbucket", "azure": "Azure DevOps"}.get(provider, "repo")
@@ -2838,12 +2871,24 @@ def api_repo_links_create():
             logging.exception("Repo link validation error: %s", e)
             provider_name = {"gitlab": "GitLab", "bitbucket": "Bitbucket", "github": "GitHub", "azure": "Azure DevOps"}[provider]
             return jsonify({"ok": False, "error": f"Could not reach {provider_name} — try again"}), 502
+        if provider == "gitlab":
+            try:  # the token's own expiry date lives on a separate endpoint
+                with urllib.request.urlopen(urllib.request.Request(
+                        "https://gitlab.com/api/v4/personal_access_tokens/self",
+                        headers={"PRIVATE-TOKEN": access_token, "User-Agent": "ADA-Accessibility-Intelligence"}), timeout=10) as r:
+                    info["_token_expires_at"] = json.loads(r.read()).get("expires_at")
+            except Exception:
+                pass  # project/group tokens can't read it; the push check below still runs
+        problem, expires_at = _token_access(provider, info, hdrs, repo_label)
+        if problem:
+            return jsonify({"ok": False, "error": problem}), 403
 
     try:
         link_id = db.save_repo_link(
             g.current_user_id, domain, site_url, repo_url, default_branch, "react", access_token or None,
             path_prefix=parsed_site.path, provider=provider,
             link_id=int(edit_link_id) if edit_link_id else None,
+            token_expires_at=expires_at if access_token else None,
         )
     except ValueError:
         return jsonify({"ok": False, "error": "Repo link not found"}), 404

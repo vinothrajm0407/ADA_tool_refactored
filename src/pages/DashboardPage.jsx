@@ -12,6 +12,7 @@ import { StatusBadge } from '../components/ui/StatusBadge';
 import { useApp } from '../context/AppContext';
 import ScoreRing from '../components/ui/ScoreRing';
 import SetupChecklist from '../components/ui/SetupChecklist';
+import TokenExpiryNotice from '../components/ui/TokenExpiryNotice';
 import { getRuleTitle } from '../config/axeFixGuidance';
 
 const SEVERITIES = [
@@ -216,6 +217,7 @@ export default function DashboardPage() {
         </div>
 
         <SetupChecklist scanCount={historyItems.length} scansLoading={loading} />
+        <TokenExpiryNotice />
 
         {/* ── HERO: SCORE + SEVERITY ── */}
         <div className="grid lg:grid-cols-[1.1fr_1fr] gap-4">
