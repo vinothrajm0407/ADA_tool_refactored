@@ -4,6 +4,7 @@ import {
   Link2, Lock, ShieldCheck, FolderGit2, Rocket, Loader2,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { tokenExpiry } from '../utils/tokenExpiry';
 import PageHeader from '../components/ui/PageHeader';
 
 // ── Brand logos ────────────────────────────────────────────────────────────────
@@ -406,6 +407,7 @@ export function PrCheckButton({ link }) {
 // ── Repo link card ─────────────────────────────────────────────────────────────
 function RepoLinkCard({ link, onEdit, onDisconnect, disconnecting, editButtonRef }) {
   const { bg, Icon, size = 30, strokeWidth } = repoProviderIconMeta(link.repo_url);
+  const expiry = tokenExpiry(link.token_expires_at);
   return (
     <div className="flex items-center justify-between gap-4 px-5 py-4 bg-white rounded-2xl border border-gray-100 flex-wrap">
       <div className="flex items-center gap-3 min-w-0">
@@ -424,10 +426,18 @@ function RepoLinkCard({ link, onEdit, onDisconnect, disconnecting, editButtonRef
           </div>
           <p className="text-[11px] text-body mt-1.5">
             Connected {formatDate(link.connected_at)}
-            <span className="inline-flex items-center gap-1 ml-2 text-sage-700 font-semibold">
-              <CheckCircle2 size={11} /> Connected
-            </span>
+            {expiry?.level !== 'expired' && (
+              <span className="inline-flex items-center gap-1 ml-2 text-sage-700 font-semibold">
+                <CheckCircle2 size={11} /> Connected
+              </span>
+            )}
           </p>
+          {expiry && (
+            <p className={`text-[11px] mt-1 m-0 font-medium ${expiry.level === 'expired' ? 'text-ink bg-coral/10 border border-coral/30 rounded-lg px-2 py-1' : expiry.level === 'soon' ? 'text-ink bg-amber/10 border border-amber/30 rounded-lg px-2 py-1' : 'text-body'}`}
+               role={expiry.level === 'ok' ? undefined : 'status'}>
+              {expiry.text}{expiry.level !== 'ok' && ' Use Manage to paste a new one.'}
+            </p>
+          )}
         </div>
       </div>
       <div className="flex items-center gap-2 flex-shrink-0">

@@ -577,6 +577,15 @@ def _ensure_table() -> None:
             ALTER TABLE dbo.RepoLink ADD InstallationId BIGINT NULL
         """)
         conn.commit()
+        # When the access token stops working (NULL = never expires / unknown).
+        cur.execute("""
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'dbo.RepoLink') AND name = N'TokenExpiresAt'
+            )
+            ALTER TABLE dbo.RepoLink ADD TokenExpiresAt DATETIME2 NULL
+        """)
+        conn.commit()
         cur.execute("""
             IF EXISTS (
                 SELECT 1 FROM sys.indexes
@@ -3597,8 +3606,10 @@ def _normalize_path_prefix(path: str) -> str:
 def save_repo_link(user_id: int, domain: str, site_url: str, repo_url: str,
                     default_branch: str, framework: str, access_token: str | None,
                     path_prefix: str = "", provider: str = "github", link_id: int | None = None,
-                    installation_id: int | None = None) -> int:
+                    installation_id: int | None = None, token_expires_at=None) -> int:
     """Create or update a site-to-repo link. Returns RepoLink.Id.
+    token_expires_at is stored only together with a new token (a new token
+    replaces the old expiry, including with NULL = never expires).
 
     Two distinct paths, not one upsert-by-domain for both:
     - link_id given (editing an existing row from the UI): update that exact
@@ -3619,6 +3630,7 @@ def save_repo_link(user_id: int, domain: str, site_url: str, repo_url: str,
         raise RuntimeError("Database not available")
     path_prefix = _normalize_path_prefix(path_prefix)
     encrypted_token = _encrypt_token(access_token)
+    new_token = 1 if access_token else 0
     conn = _conn()
     try:
         cur = conn.cursor()
@@ -3627,10 +3639,11 @@ def save_repo_link(user_id: int, domain: str, site_url: str, repo_url: str,
                 UPDATE dbo.RepoLink
                 SET Domain = ?, PathPrefix = ?, SiteUrl = ?, RepoUrl = ?, DefaultBranch = ?,
                     Framework = ?, Provider = ?, AccessToken = COALESCE(?, AccessToken),
-                    InstallationId = COALESCE(?, InstallationId), Status = 'active'
+                    InstallationId = COALESCE(?, InstallationId), Status = 'active',
+                    TokenExpiresAt = CASE WHEN ? = 1 THEN ? ELSE TokenExpiresAt END
                 WHERE Id = ? AND UserId = ?
             """, domain, path_prefix, site_url, repo_url, default_branch, framework, provider,
-                 encrypted_token, installation_id, link_id, user_id)
+                 encrypted_token, installation_id, new_token, token_expires_at, link_id, user_id)
             conn.commit()
             if cur.rowcount == 0:
                 raise ValueError(f"Repo link {link_id} not found for this user")
@@ -3640,19 +3653,19 @@ def save_repo_link(user_id: int, domain: str, site_url: str, repo_url: str,
             UPDATE dbo.RepoLink
             SET SiteUrl = ?, RepoUrl = ?, DefaultBranch = ?, Framework = ?, Provider = ?,
                 AccessToken = COALESCE(?, AccessToken), InstallationId = COALESCE(?, InstallationId),
-                Status = 'active'
+                Status = 'active', TokenExpiresAt = CASE WHEN ? = 1 THEN ? ELSE TokenExpiresAt END
             WHERE UserId = ? AND Domain = ? AND PathPrefix = ?
         """, site_url, repo_url, default_branch, framework, provider, encrypted_token, installation_id,
-             user_id, domain, path_prefix)
+             new_token, token_expires_at, user_id, domain, path_prefix)
         if cur.rowcount == 0:
             cur.execute("""
                 INSERT INTO dbo.RepoLink
                     (UserId, Domain, PathPrefix, SiteUrl, RepoUrl, DefaultBranch, Framework, Provider,
-                     AccessToken, InstallationId)
+                     AccessToken, InstallationId, TokenExpiresAt)
                 OUTPUT INSERTED.Id
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, user_id, domain, path_prefix, site_url, repo_url, default_branch, framework, provider,
-                 encrypted_token, installation_id)
+                 encrypted_token, installation_id, token_expires_at)
             row = cur.fetchone()
             conn.commit()
             return int(row[0])
@@ -3665,6 +3678,25 @@ def save_repo_link(user_id: int, domain: str, site_url: str, repo_url: str,
         conn.close()
 
 
+def approver_tokens_for_repo(repo_url: str, exclude_user_id: int) -> list[str]:
+    """Decrypted access tokens of every Approver's active link to this repo (other users only)."""
+    if not is_enabled() or _INIT_ERROR:
+        return []
+    base = repo_url.strip().rstrip("/").removesuffix(".git").lower()
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT l.RepoUrl, l.AccessToken FROM dbo.RepoLink l JOIN dbo.Users u ON u.Id = l.UserId
+            WHERE l.Status = 'active' AND u.Role = 'approver' AND l.UserId <> ? AND l.AccessToken IS NOT NULL
+        """, exclude_user_id)
+        rows = cur.fetchall()
+    finally:
+        conn.close()
+    return [t for r in rows if r.RepoUrl.strip().rstrip("/").removesuffix(".git").lower() == base
+            for t in [_decrypt_token(r.AccessToken)] if t]
+
+
 def get_repo_links(user_id: int) -> list[dict]:
     """Return all active repo links for a user (no access token)."""
     if not is_enabled() or _INIT_ERROR:
@@ -3673,7 +3705,8 @@ def get_repo_links(user_id: int) -> list[dict]:
     try:
         cur = conn.cursor()
         cur.execute("""
-            SELECT Id, Domain, PathPrefix, SiteUrl, RepoUrl, DefaultBranch, Framework, Provider, InstallationId, ConnectedAt
+            SELECT Id, Domain, PathPrefix, SiteUrl, RepoUrl, DefaultBranch, Framework, Provider, InstallationId, ConnectedAt,
+                   TokenExpiresAt
             FROM dbo.RepoLink
             WHERE UserId = ? AND Status = 'active'
             ORDER BY ConnectedAt DESC
@@ -3695,6 +3728,7 @@ def get_repo_links(user_id: int) -> list[dict]:
             "provider": r.Provider,
             "installation_id": r.InstallationId,
             "connected_at": ts,
+            "token_expires_at": _ts(r.TokenExpiresAt),
         })
     return out
 
