@@ -3678,6 +3678,25 @@ def save_repo_link(user_id: int, domain: str, site_url: str, repo_url: str,
         conn.close()
 
 
+def approver_tokens_for_repo(repo_url: str, exclude_user_id: int) -> list[str]:
+    """Decrypted access tokens of every Approver's active link to this repo (other users only)."""
+    if not is_enabled() or _INIT_ERROR:
+        return []
+    base = repo_url.strip().rstrip("/").removesuffix(".git").lower()
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT l.RepoUrl, l.AccessToken FROM dbo.RepoLink l JOIN dbo.Users u ON u.Id = l.UserId
+            WHERE l.Status = 'active' AND u.Role = 'approver' AND l.UserId <> ? AND l.AccessToken IS NOT NULL
+        """, exclude_user_id)
+        rows = cur.fetchall()
+    finally:
+        conn.close()
+    return [t for r in rows if r.RepoUrl.strip().rstrip("/").removesuffix(".git").lower() == base
+            for t in [_decrypt_token(r.AccessToken)] if t]
+
+
 def get_repo_links(user_id: int) -> list[dict]:
     """Return all active repo links for a user (no access token)."""
     if not is_enabled() or _INIT_ERROR:

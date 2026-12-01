@@ -60,7 +60,7 @@ class TestRepoLinksCreate:
         data = resp.get_json()
         assert data["ok"] is True
         assert data["id"] == 7
-        mock_open.assert_called_once()
+        assert mock_open.called
         db_mock.save_repo_link.assert_called_once()
         args = db_mock.save_repo_link.call_args[0]
         assert args[1] == "example.com"          # domain
@@ -77,6 +77,26 @@ class TestRepoLinksCreate:
             resp = client.post("/api/repo-links", json=VALID_BODY, headers=authed_headers)
         assert resp.status_code == 403 and "'repo'" in resp.get_json()["error"]
         db_mock.save_repo_link.assert_not_called()
+
+    def test_developer_token_from_the_approvers_account_is_refused(self, client, db_mock, authed_headers):
+        db_mock.get_user_role.return_value = None  # developer
+        db_mock.approver_tokens_for_repo.return_value = ["approver-token"]
+        with patch("urllib.request.urlopen", return_value=gh_response()),              patch("app._git_login", return_value="vinothrajm0407"):
+            resp = client.post("/api/repo-links", json=VALID_BODY, headers=authed_headers)
+        assert resp.status_code == 403 and "'vinothrajm0407'" in resp.get_json()["error"]
+        db_mock.save_repo_link.assert_not_called()
+
+    def test_developer_with_own_account_and_approvers_are_not_blocked(self, client, db_mock, authed_headers):
+        db_mock.save_repo_link.return_value = 7
+        db_mock.approver_tokens_for_repo.return_value = ["approver-token"]
+        logins = {"ghp_test_token": "vinoth0430", "approver-token": "vinothrajm0407"}
+        with patch("urllib.request.urlopen", return_value=gh_response()),              patch("app._git_login", side_effect=lambda prov, tok: logins[tok]):
+            db_mock.get_user_role.return_value = None
+            assert client.post("/api/repo-links", json=VALID_BODY, headers=authed_headers).status_code == 201
+        with patch("urllib.request.urlopen", return_value=gh_response()),              patch("app._git_login", return_value="vinothrajm0407") as login:
+            db_mock.get_user_role.return_value = "approver"  # an Approver connecting their own token is fine
+            assert client.post("/api/repo-links", json=VALID_BODY, headers=authed_headers).status_code == 201
+            login.assert_not_called()
 
     def test_token_expiry_is_saved(self, client, db_mock, authed_headers):
         db_mock.save_repo_link.return_value = 7

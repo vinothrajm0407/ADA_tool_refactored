@@ -2767,6 +2767,38 @@ def _token_access(provider: str, info: dict, headers, repo_label: str):
     return problem, expires_at
 
 
+def _git_login(provider: str, token: str) -> str | None:
+    """The git account a token belongs to (GitHub/GitLab), or None if unknown."""
+    import urllib.request
+    url, hdrs = {
+        "github": ("https://api.github.com/user", {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}),
+        "gitlab": ("https://gitlab.com/api/v4/user", {"PRIVATE-TOKEN": token}),
+    }.get(provider, (None, None))
+    if not url:
+        return None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={**hdrs, "User-Agent": "ADA-Accessibility-Intelligence"}), timeout=10) as r:
+            d = json.loads(r.read())
+        return (d.get("login") or d.get("username") or "").lower() or None
+    except Exception:
+        return None  # can't tell — don't block on it
+
+
+def _shares_approver_account(provider: str, token: str, repo_url: str) -> str | None:
+    """Why a developer's token can't be used: it belongs to the same git account an
+    Approver uses for this repo, so every PR would be "theirs" and GitHub/GitLab
+    won't let them approve it. None when fine or unknown."""
+    mine = _git_login(provider, token)
+    if not mine:
+        return None
+    for other in db.approver_tokens_for_repo(repo_url, g.current_user_id):
+        if _git_login(provider, other) == mine:
+            return (f"This token belongs to the git account '{mine}', which an Approver also uses for this repo. "
+                    "Pull requests made with it would look like the Approver's own, and they can't approve their own PR. "
+                    "Create the token from your own git account (added to the repo as a collaborator with Write access).")
+    return None
+
+
 @app.route("/api/repo-links", methods=["POST"])
 @require_auth
 def api_repo_links_create():
@@ -2880,6 +2912,8 @@ def api_repo_links_create():
             except Exception:
                 pass  # project/group tokens can't read it; the push check below still runs
         problem, expires_at = _token_access(provider, info, hdrs, repo_label)
+        if not problem and not _is_approver():
+            problem = _shares_approver_account(provider, access_token, repo_url)
         if problem:
             return jsonify({"ok": False, "error": problem}), 403
 
