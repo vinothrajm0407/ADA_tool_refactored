@@ -17,6 +17,7 @@ from config import Config
 from services import db
 from services.crawler import get_root_domain, normalize_url, extract_internal_links, in_scope
 from scripts.run_ada_check_python import (
+    wcag_a_aa_tags,
     BROWSER_ARGS, bot_challenge_reason, can_ask_person, count_needs_review_as_violations, page_title_and_html, scanner_user_agent, settle,
     wait_for_person_to_verify, watch_requests,
 )
@@ -885,8 +886,8 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
             c.add_links(links, url, depth + 1)
 
         # Run axe accessibility scan — same tag set as the single-page
-        # scan path (scripts/run_ada_check_python.py): WCAG 2.0 A/AA,
-        # 2.1 A/AA, and 2.2 AA. Missing the 2.1 tags here once made a
+        # scan path (scripts/run_ada_check_python.py): every WCAG A/AA
+        # tag the installed axe knows. Missing the 2.1 tags here once made a
         # crawled page under-report violations compared to scanning
         # that exact same URL from Run Audit (confirmed live
         # 2026-10-05: root page showed 4 violations via crawl, 7 via
@@ -894,7 +895,7 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
         try:
             results = axe.run(
                 pw_page,
-                options={"runOnly": {"type": "tag", "values": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}},
+                options={"runOnly": {"type": "tag", "values": wcag_a_aa_tags()}},
             )
         except TypeError:
             results = axe.run(pw_page)

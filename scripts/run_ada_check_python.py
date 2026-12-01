@@ -17,6 +17,15 @@ import sys
 import time
 from pathlib import Path
 from datetime import datetime, timezone
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def wcag_a_aa_tags() -> list[str]:
+    """Every WCAG Level A/AA tag the installed axe-core knows (wcag2a ... wcag22aa,
+    and whatever newer version axe adds). Upgrading axe = scanning the new WCAG."""
+    from axe_playwright_python.base import AXE_SCRIPT
+    return sorted(set(re.findall(r'"(wcag\d*a{1,2})"', AXE_SCRIPT)))
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_JSON = PROJECT_ROOT / "output" / "ada_result.json"
@@ -382,9 +391,10 @@ def run_axe_playwright(url: str, include_best_practices: bool = False, assisted:
         # Practices if enabled there too) — matching that exactly here is
         # what "same as axe DevTools" means, not just adding the one rule
         # that happened to get noticed.
-        # wcag22aa deliberately excluded: axe DevTools defaults to WCAG 2.1 AA, and
-        # including it added extra target-size findings QA couldn't reconcile (85 vs 82).
-        wcag_tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]
+        # Now every A/AA tag the installed axe knows (incl. 2.2 AA), so a newer
+        # WCAG version is picked up by upgrading axe. Note: axe DevTools' default
+        # is still 2.1 AA, so counts can run a few higher (e.g. target-size).
+        wcag_tags = wcag_a_aa_tags()
         if include_best_practices:
             try:
                 results = axe.run(page, options={"runOnly": {"type": "tag", "values": wcag_tags + ["best-practice"]}})
