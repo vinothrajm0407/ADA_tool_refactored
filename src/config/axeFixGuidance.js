@@ -399,3 +399,98 @@ export function getRuleValidationSteps(ruleId) {
     'Re-run axe scan — violation is cleared',
   ]
 }
+
+// ─── Plain-language names ─────────────────────────────────────────────────────
+// [what is wrong, who it blocks] in everyday words, so managers and testers can
+// read a problem without knowing axe rule ids. Unknown rules fall back to axe's
+// own help text, then to the prettified id.
+const RULE_PLAIN = {
+  'color-contrast':        ['Text is hard to read', 'Low colour contrast — people with low vision can’t read it.'],
+  'color-contrast-enhanced': ['Text could be easier to read', 'Contrast is below the stricter AAA level.'],
+  'image-alt':             ['Image has no description', 'Blind users hear nothing, or just the file name.'],
+  'input-image-alt':       ['Image button has no description', 'Blind users can’t tell what the button does.'],
+  'area-alt':              ['Clickable map area has no description', 'Blind users can’t tell where it goes.'],
+  'svg-img-alt':           ['Icon or graphic has no description', 'Blind users can’t tell what it shows.'],
+  'role-img-alt':          ['Graphic has no description', 'Blind users can’t tell what it shows.'],
+  'object-alt':            ['Embedded object has no description', 'Blind users can’t tell what it is.'],
+  'image-redundant-alt':   ['Image description repeats nearby text', 'Screen readers read the same words twice.'],
+  'button-name':           ['Button has no name', 'Blind users can’t tell what the button does.'],
+  'input-button-name':     ['Button has no name', 'Blind users can’t tell what the button does.'],
+  'link-name':             ['Link has no name', 'Blind users can’t tell where the link goes.'],
+  'label':                 ['Form field has no label', 'Blind users don’t know what to type in it.'],
+  'select-name':           ['Drop-down has no label', 'Blind users don’t know what it is for.'],
+  'label-title-only':      ['Form field is labelled only by a tooltip', 'The label is hidden from many users.'],
+  'autocomplete-valid':    ['Form field has a wrong autofill setting', 'Browsers can’t fill it in for people who need help typing.'],
+  'aria-input-field-name': ['Input has no name', 'Blind users don’t know what to type in it.'],
+  'aria-toggle-field-name': ['Switch or checkbox has no name', 'Blind users can’t tell what it turns on.'],
+  'aria-command-name':     ['Button or menu item has no name', 'Blind users can’t tell what it does.'],
+  'aria-progressbar-name': ['Progress bar has no name', 'Blind users don’t know what is loading.'],
+  'aria-dialog-name':      ['Pop-up has no title', 'Blind users don’t know what the pop-up is about.'],
+  'aria-tooltip-name':     ['Tooltip has no text', 'Screen readers announce an empty tooltip.'],
+  'document-title':        ['Page has no title', 'Screen reader users can’t tell which page or tab they are on.'],
+  'html-has-lang':         ['Page language is not set', 'Screen readers may read the page in the wrong accent.'],
+  'html-lang-valid':       ['Page language is set wrongly', 'Screen readers may read the page in the wrong accent.'],
+  'valid-lang':            ['Language of a passage is set wrongly', 'Screen readers may mispronounce it.'],
+  'frame-title':           ['Embedded frame has no title', 'Blind users don’t know what the frame contains.'],
+  'frame-focusable-content': ['Frame content can’t be reached by keyboard', 'Keyboard users get stuck outside it.'],
+  'target-size':           ['Button or link is too small to tap', 'Hard to hit for people with shaky hands or on phones.'],
+  'aria-hidden-focus':     ['Hidden item can still be reached by keyboard', 'Keyboard users land on something screen readers say isn’t there.'],
+  'nested-interactive':    ['Clickable item inside another clickable item', 'Screen readers and keyboards can’t reach the inner one properly.'],
+  'scrollable-region-focusable': ['Scrolling box can’t be scrolled by keyboard', 'Keyboard users can’t read all of it.'],
+  'tabindex':              ['Keyboard order is forced', 'Keyboard users jump around the page in a confusing order.'],
+  'bypass':                ['No way to skip to the main content', 'Keyboard users must tab through the whole menu on every page.'],
+  'duplicate-id':          ['Two elements share the same ID', 'Can break labels and screen reader links between elements.'],
+  'duplicate-id-aria':     ['Two labelled elements share the same ID', 'Screen readers may read the wrong label.'],
+  'duplicate-id-active':   ['Two clickable elements share the same ID', 'Can confuse screen readers and keyboard focus.'],
+  'heading-order':         ['Headings skip a level', 'Screen reader users lose track of how the page is organised.'],
+  'empty-heading':         ['Heading is empty', 'Screen readers announce a heading with nothing in it.'],
+  'page-has-heading-one':  ['Page has no main heading', 'Screen reader users can’t find where the content starts.'],
+  'p-as-heading':          ['Bold text used instead of a heading', 'Screen readers don’t know it is a heading.'],
+  'landmark-one-main':     ['Page has no main area marked', 'Screen reader users can’t jump to the main content.'],
+  'region':                ['Some content is outside the page sections', 'Screen reader users can miss it when jumping between sections.'],
+  'landmark-unique':       ['Two page sections have the same name', 'Screen reader users can’t tell them apart.'],
+  'landmark-no-duplicate-main': ['Page has more than one main area', 'Screen reader users don’t know which is the real one.'],
+  'landmark-no-duplicate-banner': ['Page has more than one header area', 'Confusing for screen reader users.'],
+  'landmark-no-duplicate-contentinfo': ['Page has more than one footer area', 'Confusing for screen reader users.'],
+  'landmark-complementary-is-top-level': ['Side section is nested in another section', 'Screen reader users may not find it.'],
+  'landmark-banner-is-top-level': ['Header area is nested in another section', 'Screen reader users may not find it.'],
+  'landmark-contentinfo-is-top-level': ['Footer area is nested in another section', 'Screen reader users may not find it.'],
+  'landmark-main-is-top-level': ['Main area is nested in another section', 'Screen reader users may not find it.'],
+  'list':                  ['List is built wrongly', 'Screen readers can’t say how many items it has.'],
+  'listitem':              ['List item is outside a list', 'Screen readers can’t say it belongs to a list.'],
+  'definition-list':       ['Definition list is built wrongly', 'Screen readers read it out of order.'],
+  'dlitem':                ['Definition item is outside its list', 'Screen readers read it out of order.'],
+  'td-headers-attr':       ['Table cells point to wrong headers', 'Screen readers read the wrong column names.'],
+  'th-has-data-cells':     ['Table header has no data under it', 'Screen readers read confusing table headers.'],
+  'empty-table-header':    ['Table header is empty', 'Screen readers can’t say what the column holds.'],
+  'link-in-text-block':    ['Link looks like normal text', 'People who can’t see colour can’t spot the link.'],
+  'meta-viewport':         ['Zoom is blocked on phones', 'People with low vision can’t enlarge the page.'],
+  'meta-refresh':          ['Page reloads or redirects by itself', 'Users lose their place before they finish reading.'],
+  'video-caption':         ['Video has no captions', 'Deaf users can’t follow what is said.'],
+  'aria-allowed-attr':     ['Element uses an ARIA setting it doesn’t support', 'Screen readers may announce it wrongly.'],
+  'aria-required-attr':    ['Element is missing a required ARIA setting', 'Screen readers can’t tell its state (open, checked…).'],
+  'aria-valid-attr':       ['Misspelt ARIA setting', 'Screen readers ignore it.'],
+  'aria-valid-attr-value': ['ARIA setting has a wrong value', 'Screen readers announce wrong or no information.'],
+  'aria-roles':            ['Element has an invalid role', 'Screen readers don’t know what kind of element it is.'],
+  'aria-allowed-role':     ['Element has a role it shouldn’t have', 'Screen readers may announce it wrongly.'],
+  'aria-required-children': ['Menu, list or tab group is missing its items', 'Screen readers can’t move through it.'],
+  'aria-required-parent':  ['Item is outside the group it belongs to', 'Screen readers can’t tell what it belongs to.'],
+  'aria-hidden-body':      ['The whole page is hidden from screen readers', 'Blind users hear nothing at all.'],
+  'presentation-role-conflict': ['Decorative element is still clickable or labelled', 'Screen readers get mixed signals.'],
+  'focus-order-semantics': ['Keyboard-reachable item has no role', 'Screen readers don’t say what it is.'],
+  'identical-links-same-purpose': ['Links with the same text go to different places', 'Confusing for screen reader users.'],
+}
+
+// "button-name" → "Button has no name"; unknown ids use axe's help text, then the id.
+export function getRuleTitle(ruleId, fallback) {
+  const plain = RULE_PLAIN[normalizeRuleId(ruleId)]
+  if (plain) return plain[0]
+  if (fallback) return fallback
+  const id = (ruleId || '').toString().trim()
+  return id ? id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' ') : 'Accessibility issue'
+}
+
+// One sentence on who the problem blocks; null when we have none for this rule.
+export function getRuleWho(ruleId) {
+  return RULE_PLAIN[normalizeRuleId(ruleId)]?.[1] ?? null
+}

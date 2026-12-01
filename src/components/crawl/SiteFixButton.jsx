@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Wand2, Loader2, CheckCircle2, AlertTriangle, ExternalLink } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
+import { trackJob } from '../../utils/jobs';
 
 // Site fixes still running, by crawl. Module-level: leaving the crawl page and
 // coming back mid-run shows "Fixing…" instead of starting a second run and PR.
@@ -20,8 +21,8 @@ export default function SiteFixButton({ crawlId, left, onDone }) {
   }, [crawlId]);
 
   function run() {
-    const p = apiFetch(`/api/crawl/${crawlId}/fix-site`, { method: 'POST' })
-      .then(r => r.json())
+    const p = trackJob('Fix every page of the crawl', apiFetch(`/api/crawl/${crawlId}/fix-site`, { method: 'POST' })
+      .then(r => r.json()))
       .then(d => (d.ok ? d : { error: d.error || 'Fix all failed' }))
       .catch(() => ({ error: 'Could not reach the server' }))
       .finally(() => running.delete(crawlId));
@@ -41,7 +42,7 @@ export default function SiteFixButton({ crawlId, left, onDone }) {
           {busy ? 'Fixing every page…' : `Fix all ${left} — one PR`}
         </button>
       )}
-      {busy && <p className="text-[11px] text-body m-0 text-right">A few minutes. You can leave this page; it keeps running.</p>}
+      {busy && <p className="text-[11px] text-body m-0 text-right">A few minutes. You can leave this page — the bell at the top tells you when it’s done.</p>}
       {result && (result.pr_url
         ? <p className="text-[11.5px] m-0 text-sage font-semibold inline-flex items-center gap-1 flex-wrap justify-end"><CheckCircle2 size={12} />
             {result.duplicate ? 'Already in an open PR' : `One PR for ${result.fixed_pages} page${result.fixed_pages !== 1 ? 's' : ''}`}

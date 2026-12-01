@@ -30,6 +30,9 @@ const PAGE_TO_PATH = {
   'wcag-reference':     '/wcag-reference',
   integrations:         '/integrations',
   settings:             '/settings',
+  'fix-history':        '/fix-history',
+  'repo-links':         '/repo-links',
+  'client-health':      '/client-health',
 };
 
 const PATH_TO_PAGE = Object.fromEntries(
@@ -51,6 +54,19 @@ function getInitialPage() {
 
 function readStoredCrawlId() {
   try { return sessionStorage.getItem(CRAWL_ID_KEY) || null; } catch { return null; }
+}
+
+export const OPEN_PR_KEY = 'ada_open_pr';
+
+// Email "Review this fix" links land on /fix-history?pr=<pull request URL>. Keep the
+// PR (the URL is rewritten on load) and, when signed out, come back here after login.
+function captureFixLink() {
+  try {
+    const pr = new URLSearchParams(window.location.search).get('pr');
+    if (!pr) return;
+    sessionStorage.setItem(OPEN_PR_KEY, pr);
+    if (!sessionStorage.getItem(AUTH_KEY)) sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, 'fix-history');
+  } catch {}
 }
 
 function readStoredPostAuthRedirect() {
@@ -146,7 +162,7 @@ export function AppProvider({ children }) {
 
   const [activePage, setActivePage] = useState(getInitialPage);
   const [crawlId, setCrawlIdState] = useState(readStoredCrawlId);
-  const [postAuthRedirect, setPostAuthRedirectState] = useState(readStoredPostAuthRedirect);
+  const [postAuthRedirect, setPostAuthRedirectState] = useState(() => { captureFixLink(); return readStoredPostAuthRedirect(); });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [scanHistoryId, setScanHistoryId] = useState(null);
   const [wcagCriterionId, setWcagCriterionId] = useState(null);

@@ -61,11 +61,21 @@ export default function FixProof({ proof }) {
       {proof.element_html && (
         <pre className="m-0 text-[10.5px] font-mono bg-gray-50 border border-gray-100 rounded p-2 whitespace-pre-wrap break-all">{proof.element_html}</pre>
       )}
+      {(proof.before_announce || proof.after_announce) && (
+        <div className="rounded-md bg-teal/5 border border-teal/15 px-2.5 py-2 text-[11.5px] text-ink">
+          <p className="m-0 font-semibold flex items-center gap-1.5"><Volume2 size={12} className="text-teal" aria-hidden="true" /> What a screen reader user hears</p>
+          {proof.before_announce === proof.after_announce ? (
+            <p className="m-0 mt-0.5">Same before and after: {proof.after_announce}. This fix is for something else (e.g. captions or a keyboard user); the code change shows it.</p>
+          ) : (
+            <p className="m-0 mt-0.5"><span className="text-coral font-semibold">Before:</span> {proof.before_announce || 'nothing'} <span aria-hidden="true">→</span><span className="sr-only">, after:</span> <span className="text-sage font-semibold" aria-hidden="true">After:</span> {proof.after_announce || 'nothing'}</p>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Side label="Before" shot={proof.before_screenshot} announce={proof.before_announce} />
         <Side label="After" shot={proof.after_screenshot} announce={proof.after_announce} />
       </div>
-      <p className="m-0 text-[10.5px] text-gray-400">Red box = the failing element, green box = the same element after the fix. Speaker line = what NVDA, JAWS and VoiceOver announce (from the accessibility tree).</p>
+      <p className="m-0 text-[10.5px] text-gray-400">Red box = the failing element, green box = the same element after the fix. Most fixes (names, labels, captions, page titles) change what assistive technology gets, not how the page looks, so the two pictures can look the same. The real proof is the code change, the screen reader line and the re-scan.</p>
     </section>
   );
 }

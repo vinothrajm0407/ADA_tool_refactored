@@ -1,6 +1,7 @@
 // Pure helpers behind the Fix History page: grouping, summary numbers,
 // filtering and sorting. Kept free of React so
 // they are unit-tested directly (fixHistoryUtils.test.js).
+import { getRuleTitle } from '../../config/axeFixGuidance';
 
 const DAY_MS = 86400000;
 
@@ -96,7 +97,7 @@ export function filterFixes(fixes, { status = 'all', pr = 'all', site = 'all', q
     if (from && day < from) return false;
     if (to && day > to) return false;
     if (needle) {
-      const hay = [f.rule_id, f.help, f.page_url, f.selector, f.file, f.pr_url, f.error_message, f.merged_by,
+      const hay = [f.rule_id, f.help, getRuleTitle(f.rule_id), f.page_url, f.selector, f.file, f.pr_url, f.error_message, f.merged_by,
         f.fixed_by, f.review_comment, ...(f.approved_by || [])].join(' ').toLowerCase();
       if (!hay.includes(needle)) return false;
     }

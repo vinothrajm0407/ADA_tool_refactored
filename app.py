@@ -1546,9 +1546,9 @@ def api_crawl_root_cause_fix(crawl_id, group_id):
     if not group:
         return jsonify({"ok": False, "error": "This root cause is no longer in the crawl results"}), 404
     page_url = group["sample"]["page_url"]
-    link = db.get_repo_link_for_url(page_url, g.current_user_id)
-    if not link:
-        return jsonify({"ok": False, "error": "No repo connected for this site — connect one under Connected Repos"}), 404
+    link, err = _own_link(page_url)
+    if err:
+        return err
     states = db.get_fix_states(g.current_user_id, [p["signature"] for p in group["pages"]])
     existing = next((states[(group["rule_id"], p["signature"])] for p in group["pages"]
                      if (group["rule_id"], p["signature"]) in states), None)
@@ -1609,9 +1609,9 @@ def api_auto_fix():
         return jsonify({"ok": False, "error": "page_url and rule are required"}), 400
 
     import hashlib
-    link = db.get_repo_link_for_url(page_url, g.current_user_id)
-    if not link:
-        return jsonify({"ok": False, "error": "No repo connected for this site — connect one under Connected Repos"}), 404
+    link, err = _own_link(page_url)
+    if err:
+        return err
 
     # Identifies which specific element this is, not just which rule — so
     # fixing several different elements flagged by the same rule on the same
@@ -1659,9 +1659,9 @@ def api_auto_fix_batch():
     if not page_url or not rule.get("id") or not nodes:
         return jsonify({"ok": False, "error": "page_url, rule and nodes are required"}), 400
 
-    link = db.get_repo_link_for_url(page_url, g.current_user_id)
-    if not link:
-        return jsonify({"ok": False, "error": "No repo connected for this site — connect one under Connected Repos"}), 404
+    link, err = _own_link(page_url)
+    if err:
+        return err
 
     import hashlib
     from backend.services.auto_fix_service import run_auto_fix_batch
@@ -1805,14 +1805,14 @@ def api_crawl_fix_site(crawl_id):
         return jsonify({"ok": False, "error": "This crawl has no scanned pages"}), 404
     # the repo of the page the crawl started from; pages of other sites are left out
     root = (db.get_crawl_job(crawl_id) or {}).get("root_url") or payloads[0][0]
-    link = db.get_repo_link_for_url(root, g.current_user_id)
-    if not link:
-        return jsonify({"ok": False, "error": "No repo connected for this site — connect one under Connected Repos"}), 404
+    link, err = _own_link(root)
+    if err:
+        return err
     ai = bool(Config.GEMINI_API_KEY)
 
     pages, other_repo = [], []
     for url, payload in payloads:
-        own = db.get_repo_link_for_url(url, g.current_user_id)
+        own = db.get_repo_link_for_url(url, g.current_user_id, own_only=True)
         if not own or own["id"] != link["id"]:
             other_repo.append(url)  # another site on the host: not this PR's repo
             continue
@@ -1861,9 +1861,9 @@ def api_auto_fix_page():
     violations = body.get("violations") or []
     if not page_url or not isinstance(violations, list) or not violations:
         return jsonify({"ok": False, "error": "page_url and violations are required"}), 400
-    link = db.get_repo_link_for_url(page_url, g.current_user_id)
-    if not link:
-        return jsonify({"ok": False, "error": "No repo connected for this site — connect one under Connected Repos"}), 404
+    link, err = _own_link(page_url)
+    if err:
+        return err
 
     items, already_open, sent = _page_fix_items(page_url, violations, link)
     if not items:
@@ -2053,11 +2053,26 @@ def api_fix_review(fix_id):
     return jsonify({"ok": True, "fix": updated, "git_approval": git_approval})
 
 
+def _own_link(page_url):
+    """(link, None) for the signed-in user's OWN repo connection, else (None, error response).
+    Fixes open pull requests from the developer's own git account: falling back to an
+    Approver's token would make the Approver the PR author, and GitHub never lets
+    someone approve their own PR — so the merge would be blocked later."""
+    link = db.get_repo_link_for_url(page_url, g.current_user_id, own_only=True)
+    if link and link.get("access_token"):
+        return link, None
+    if not db.get_repo_link_for_url(page_url, g.current_user_id):
+        return None, (jsonify({"ok": False, "error": "No repo connected for this site — connect one under Connected Repos"}), 404)
+    msg = ("Connect this repo under Connected Repos with your own access token first. Your fix opens a pull "
+               "request from your own git account, so the Approver can approve it (GitHub blocks approving your own PR).")
+    return None, (jsonify({"ok": False, "error": msg, "needs_own_link": True}), 409)
+
+
 def _approver_link(fix):
     """The Approver's own repo connection for the repo this fix's PR is in, or None.
     Own link first (get_repo_link_for_url prefers it); must have a token and
     point at the same repo as the PR."""
-    link = db.get_repo_link_for_url(fix["page_url"], g.current_user_id)
+    link = db.get_repo_link_for_url(fix["page_url"], g.current_user_id, own_only=True)
     if not link or not link.get("access_token"):
         return None
     base = link["repo_url"].strip().rstrip("/").removesuffix(".git").lower()

@@ -1,6 +1,7 @@
 import { apiFetch } from '../../utils/api';
 import { useState, useEffect } from 'react';
 import { Activity, AlertCircle } from 'lucide-react';
+import { getRuleTitle } from '../../config/axeFixGuidance';
 
 const SEVERITY_CONFIG = [
   { key: 'critical', label: 'Critical', bg: 'bg-coral',    text: 'text-coral' },
@@ -18,9 +19,7 @@ const PRINCIPLE_COLORS = {
 
 const PRINCIPLE_ORDER = ['Perceivable', 'Operable', 'Understandable', 'Robust'];
 
-function formatRuleId(id) {
-  return (id || '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-}
+const formatRuleId = (id) => getRuleTitle(id);
 
 function SectionCard({ title, subtitle, children }) {
   return (

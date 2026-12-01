@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Layers, Wrench, ExternalLink, ChevronDown, ChevronUp, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 import { useAutoFixSupport, autoFixUnavailableReason } from '../../utils/autoFixSupport';
+import { getRuleTitle, getRuleWho } from '../../config/axeFixGuidance';
+import { trackJob } from '../../utils/jobs';
 
 const IMPACT = { critical: 'text-coral bg-coral/10', serious: 'text-amber bg-amber/10', moderate: 'text-blue-600 bg-blue-50', minor: 'text-body bg-gray-100' };
 
@@ -59,8 +61,8 @@ function RootCauseRow({ rc, crawlId, repoConnected, support, onFixed }) {
   async function fix() {
     setBusy(true); setResult(null);
     try {
-      const res = await apiFetch(`/api/crawl/${crawlId}/root-causes/${rc.id}/fix`, { method: 'POST' });
-      const data = await res.json();
+      const data = await trackJob(`Fix at the source: ${getRuleTitle(rc.rule_id, rc.help)} (${rc.page_count} pages)`,
+        apiFetch(`/api/crawl/${crawlId}/root-causes/${rc.id}/fix`, { method: 'POST' }).then(r => r.json()));
       setResult(data.ok ? data : { error: data.error || 'Auto Fix failed' });
       if (data.ok) onFixed();
     } catch (e) { setResult({ error: e.message }); } finally { setBusy(false); }
@@ -71,10 +73,11 @@ function RootCauseRow({ rc, crawlId, repoConnected, support, onFixed }) {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-[13.5px] font-semibold text-ink">{rc.help || rc.rule_id}</p>
+            <p className="text-[13.5px] font-semibold text-ink" title={rc.help}>{getRuleTitle(rc.rule_id, rc.help)}</p>
             {rc.impact && <span className={`text-[10.5px] font-semibold uppercase px-1.5 py-0.5 rounded ${IMPACT[rc.impact] || IMPACT.minor}`}>{rc.impact}</span>}
             <FixState fix={rc.fix} />
           </div>
+          {getRuleWho(rc.rule_id) && <p className="text-[12px] text-body mt-0.5 mb-0">{getRuleWho(rc.rule_id)}</p>}
           <p className="text-[12px] text-body mt-0.5">
             <b className="text-ink">{rc.page_count} pages</b> · {rc.occurrences} element{rc.occurrences !== 1 ? 's' : ''} ·
             <span className="font-mono"> {rc.rule_id}</span>
@@ -102,7 +105,7 @@ function RootCauseRow({ rc, crawlId, repoConnected, support, onFixed }) {
                 {busy ? 'Fixing…' : `Fix once · ${rc.page_count} pages`}
               </button>
             )}
-          {busy && <p className="text-[11px] text-body mt-1.5">Finding the source, building, then re-scanning other affected pages — this takes a few minutes.</p>}
+          {busy && <p className="text-[11px] text-body mt-1.5">Finding the source, building, then re-scanning other affected pages — this takes a few minutes. You can leave this page — the bell at the top tells you when it’s done.</p>}
         </div>
       </div>
       {result && <div className="mt-3"><Outcome result={result} /></div>}

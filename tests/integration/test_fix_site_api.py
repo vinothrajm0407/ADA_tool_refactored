@@ -19,7 +19,7 @@ def _setup(db_mock):
     db_mock.get_crawl_job.return_value = {"root_url": ROOT}
     db_mock.get_crawl_page_payloads.return_value = [
         (ROOT, _payload(BTN, IMG)), (PROFILE, _payload(BTN)), (ELSEWHERE, _payload(BTN))]
-    db_mock.get_repo_link_for_url.side_effect = lambda url, uid: OTHER if url == ELSEWHERE else LINK
+    db_mock.get_repo_link_for_url.side_effect = lambda url, uid, **_: OTHER if url == ELSEWHERE else LINK
     db_mock.get_open_fix.return_value = None
 
 

@@ -844,7 +844,9 @@ def _gemini_call(payload: bytes, timeout: int, label: str) -> str | None:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 result = json.loads(resp.read())
             candidate = (result.get("candidates") or [{}])[0]
-            text = ((candidate.get("content") or {}).get("parts") or [{}])[0].get("text", "").strip()
+            # the answer can arrive split over several parts; skip hidden "thought" parts
+            text = "".join(pt.get("text", "") for pt in (candidate.get("content") or {}).get("parts") or []
+                           if not pt.get("thought")).strip()
             if text:
                 return text
             # A 200 with no text isn't success — gemini-3.6-flash sometimes
@@ -1977,15 +1979,18 @@ The "before" value MUST be an exact substring of the file content given above �
         # so it writes the JSON answer directly instead of burning the output
         # budget on invisible "thinking" and returning nothing (finishReason
         # MAX_TOKENS with empty content — observed even on trivial prompts).
-        "generationConfig": _generation_config(2048),
+        "generationConfig": {**_generation_config(2048), "responseMimeType": "application/json"},
     }).encode()
-    text = _gemini_call(payload, timeout=30, label="patch generation")
-    if not text:
-        return None
-    patch = _parse_gemini_json(text)
-    if patch is None or not patch.get("before") or not patch.get("after"):
-        return None
-    return {"before": patch["before"], "after": patch["after"]}
+    # Gemini occasionally cuts its answer off mid-JSON (seen live: '{"before": "');
+    # the same request again almost always comes back whole, so retry a broken one.
+    for _ in range(3):
+        text = _gemini_call(payload, timeout=30, label="patch generation")
+        if not text:
+            return None  # _gemini_call already retried transport/empty failures
+        patch = _parse_gemini_json(text)
+        if patch and patch.get("before") and patch.get("after"):
+            return {"before": patch["before"], "after": patch["after"]}
+    return None
 
 
 # Conventional root-component locations, checked in order — first one that

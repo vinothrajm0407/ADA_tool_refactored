@@ -29,7 +29,7 @@ def test_approve_posts_git_review_and_merges_as_the_approver(client, db_mock, au
     data = resp.get_json()
     assert resp.status_code == 200 and data["fix"]["approval_status"] == "approved" and data["git_approval"] == "posted"
     # the Approver's own connection (not the developer's, user 2) does both the review and the merge
-    db_mock.get_repo_link_for_url.assert_called_with("https://example.com/", TEST_USER_ID)
+    db_mock.get_repo_link_for_url.assert_called_with("https://example.com/", TEST_USER_ID, own_only=True)
     assert approve.call_args[0][:3] == merge.call_args[0][:3] == ("https://github.com/acme/site", "ghp_x", 5)
     assert "LGTM" in approve.call_args[0][4]
     args, kwargs = db_mock.review_fix.call_args

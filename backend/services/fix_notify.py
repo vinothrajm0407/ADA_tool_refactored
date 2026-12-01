@@ -12,6 +12,7 @@ import html
 import logging
 import tempfile
 import threading
+from urllib.parse import quote
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -67,9 +68,15 @@ def _page(url: str) -> str:
     return (url or "").split("://", 1)[-1].rstrip("/")
 
 
-def _email_html(title: str, color: str, lines: list[str], button: str | None = None) -> str:
+def fix_link(pr_url: str | None) -> str:
+    """Deep link that opens this fix in Fix History (sign-in first if needed)."""
+    base = Config.APP_BASE_URL.rstrip("/")
+    return f"{base}/fix-history?pr={quote(pr_url, safe='')}" if pr_url else f"{base}/fix-history"
+
+
+def _email_html(title: str, color: str, lines: list[str], button: str | None = None, link: str | None = None) -> str:
     body = "".join(f'<p style="margin:0 0 10px;font-size:14px;color:#333">{ln}</p>' for ln in lines)
-    btn = (f'<p style="margin:18px 0 0"><a href="{html.escape(Config.APP_BASE_URL)}" style="background:#0f766e;color:#fff;'
+    btn = (f'<p style="margin:18px 0 0"><a href="{html.escape(link or Config.APP_BASE_URL)}" style="background:#0f766e;color:#fff;'
            f'padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px">{button}</a></p>') if button else ""
     return (f'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">'
             f'<div style="background:{color};color:#fff;padding:14px 20px;font-size:16px;font-weight:700">{title}</div>'
@@ -77,11 +84,12 @@ def _email_html(title: str, color: str, lines: list[str], button: str | None = N
             f'<div style="padding:10px 20px;background:#f9fafb;font-size:11px;color:#888">ADA Tool · Fix approvals</div></div>')
 
 
-def _send(user: dict, subject: str, title: str, color: str, lines: list[str], text: str, button: str = "Open Fix History"):
+def _send(user: dict, subject: str, title: str, color: str, lines: list[str], text: str, button: str = "Open Fix History",
+          link: str | None = None):
     """One notification to one person: email (if SMTP is on) + their general Slack/Teams channels."""
     if Config.SMTP_ENABLED and Config.SMTP_HOST and user.get("email"):
         from backend.services.email_service import _send_email
-        _send_email(user["email"], subject, _email_html(title, color, lines, button))
+        _send_email(user["email"], subject, _email_html(title, color, lines, button, link))
     try:
         from app import _slack_api, _teams_webhook_send
         for row in db.get_integrations(user["id"]):
@@ -114,9 +122,10 @@ def _new_fix(fixer_id, page_url, rule_id, count, pr_url):
         _send(a, f"Fix waiting for your approval: {rule_id}", "A fix is waiting for your approval", "#0f766e",
               [f"<b>{html.escape(who)}</b> opened {what} for <b>{html.escape(rule_id)}</b>.",
                f"Page: {html.escape(_page(page_url))}",
-               f'Pull request: <a href="{html.escape(pr_url or "")}">{html.escape(pr_url or "—")}</a>'],
-              f"🔔 {who} opened {what} for {rule_id} on {_page(page_url)} — waiting for your approval. {pr_url or ''}",
-              "Review in Fix History")
+               f'Pull request: <a href="{html.escape(pr_url or "")}">{html.escape(pr_url or "—")}</a>',
+               "Open it to see the before/after screenshots and the code change, then approve, request changes or reject — no need to open GitHub."],
+              f"🔔 {who} opened {what} for {rule_id} on {_page(page_url)} — waiting for your approval. Review: {fix_link(pr_url)}",
+              "Review this fix", fix_link(pr_url))
 
 
 def decision(fix: dict, status: str, reviewer_id: int, comment: str):
@@ -139,7 +148,8 @@ def _decision(fix, status, reviewer_id, comment):
         lines.append("Update the pull request, then click <b>Resubmit for approval</b> on the fix in Fix History.")
     _send(dev, f"Your fix was {verb.split(' —')[0]}: {fix['rule_id']}", f"Fix {verb.split(' —')[0]}", color, lines,
           f"Your fix for {fix['rule_id']} on {_page(fix['page_url'])} was {verb} by {reviewer}"
-          + (f": “{comment}”" if comment else "") + f" {fix.get('pr_url') or ''}")
+          + (f": “{comment}”" if comment else "") + f" {fix_link(fix.get('pr_url'))}",
+          "Open this fix", fix_link(fix.get("pr_url")))
 
 
 def resubmitted(fix: dict, by_id: int):
@@ -154,8 +164,8 @@ def _resubmitted(fix, by_id):
         _send(a, f"Fix resubmitted: {fix['rule_id']}", "A fix was resubmitted", "#0f766e",
               [f"<b>{html.escape(who)}</b> updated the fix for <b>{html.escape(fix['rule_id'])}</b> after your change request.",
                f"Page: {html.escape(_page(fix['page_url']))}"],
-              f"🔁 {who} resubmitted the fix for {fix['rule_id']} on {_page(fix['page_url'])} — ready for review again.",
-              "Review in Fix History")
+              f"🔁 {who} resubmitted the fix for {fix['rule_id']} on {_page(fix['page_url'])} — ready for review again. Review: {fix_link(fix.get('pr_url'))}",
+              "Review this fix", fix_link(fix.get("pr_url")))
 
 
 # ── daily digest (called from the scheduler loop) ───────────────────────
@@ -195,7 +205,7 @@ def maybe_send_digest(now: datetime | None = None) -> bool:
     stale = stale_fixes(db.get_fixes(None, limit=2000))
     if not stale:
         return False
-    rows = "".join(f"<li>{html.escape(f['rule_id'])} — {html.escape(_page(f['page_url']))} · "
+    rows = "".join(f"<li><a href=\"{html.escape(fix_link(f['pr_url']))}\">{html.escape(f['rule_id'])}</a> — {html.escape(_page(f['page_url']))} · "
                    f"by {html.escape(f.get('fixed_by') or '—')} · <b>waiting {f['waiting_days']} days</b></li>" for f in stale[:25])
     more = f"<li>…and {len(stale) - 25} more</li>" if len(stale) > 25 else ""
     for a in db.get_approvers():
@@ -203,5 +213,5 @@ def maybe_send_digest(now: datetime | None = None) -> bool:
               "Fixes waiting for your approval", "#b7791f",
               [f"These pull requests have waited {REMINDER_DAYS} days or more:", f"<ul style='padding-left:18px'>{rows}{more}</ul>"],
               f"⏰ {len(stale)} fix PR(s) have waited {REMINDER_DAYS}+ days for approval — open Fix History to review.",
-              "Review in Fix History")
+              "Review in Fix History", fix_link(None))
     return True

@@ -1,3 +1,4 @@
+import { getRuleTitle } from '../../config/axeFixGuidance';
 // ─── Scan Failure Messages ────────────────────────────────────────────────────
 
 // Translates the raw Playwright/network error string (backend's job.failure_reason)
@@ -101,7 +102,7 @@ export function nsBuildTopIssues(violations) {
   const map = {};
   for (const v of violations) {
     const id = v.id || 'unknown';
-    if (!map[id]) map[id] = { id, title: v.help || v.description || v.id || 'Unknown issue', count: 0 };
+    if (!map[id]) map[id] = { id, title: getRuleTitle(v.id, v.help || v.description), count: 0 };
     map[id].count += (v.nodes?.length ?? 1);
   }
   return Object.values(map).sort((a, b) => b.count - a.count).slice(0, 8);

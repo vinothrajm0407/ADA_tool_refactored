@@ -1,4 +1,5 @@
 import { apiFetch } from '../utils/api';
+import { trackJob } from '../utils/jobs';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Search,
@@ -144,10 +145,11 @@ function PageFixButton({ crawlId, page, summary, support, onDone }) {
           .filter((v) => withHtml(v).length && !autoFixUnavailableReason(support, v.id, true) && !coveredFix(fixes[v.id]))
           .map((v) => ({ rule: v, nodes: withHtml(v) }));
         if (!todo.length) return 'Nothing left on this page that Auto Fix can take on';
-        const fix = await (await apiFetch('/api/auto-fix-page', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ page_url: page.url, violations: todo }),
-        })).json();
+        const fix = await trackJob(`Fix all on ${(() => { try { return new URL(page.url).pathname; } catch { return page.url; } })()}`,
+          apiFetch('/api/auto-fix-page', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ page_url: page.url, violations: todo }),
+          }).then(r => r.json()));
         return fix.pr_url || fix.duplicate ? '' : (fix.error || 'Fix all failed');
       } catch {
         return 'Could not reach the server';
