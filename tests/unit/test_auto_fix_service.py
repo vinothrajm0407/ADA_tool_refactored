@@ -1344,3 +1344,14 @@ def test_batch_fix_reuses_open_pr_for_identical_patch_and_opens_none(tmp_path):
         result = svc.run_auto_fix_batch(link, "https://s/", {"id": "color-contrast"}, nodes, find_duplicate=lambda sig: dup)
     assert result["duplicate"] and result["pr_url"].endswith("/pull/9") and not push.called
     assert [r["status"] for r in result["results"]] == ["already_fixed", "already_fixed"]
+
+
+def test_gemini_answer_cut_off_mid_json_is_retried():
+    # Seen live on nested-interactive: Gemini returned only '{"before": "' once.
+    src = '<button id="b"><a href="#d">View</a></button>\n'
+    good = json.dumps({"before": '<button id="b"><a href="#d">View</a></button>', "after": '<a id="b" href="#d">View</a>'})
+    with mock_patch("backend.services.auto_fix_service.Config.GEMINI_API_KEY", "gm-key"), \
+         mock_patch("backend.services.auto_fix_service._gemini_call", side_effect=['{\n  "before": "', good]) as call:
+        from backend.services.auto_fix_service import generate_patch
+        patch = generate_patch({"id": "nested-interactive"}, {"html": ""}, src, 1, "index.html")
+    assert patch["after"] == '<a id="b" href="#d">View</a>' and call.call_count == 2
