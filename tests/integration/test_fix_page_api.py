@@ -70,3 +70,14 @@ def test_pr_body_groups_by_issue_and_lists_what_was_left():
     assert "2 issues fixed in one pull request" in body
     assert "Images need alt — `image-alt` (2 elements)" in body and "Not fixed automatically" in body
     assert [e["line_no"] for e in _first_per_rule(applied)] == [3, 9]
+
+
+def test_no_fix_with_someone_elses_token(client, db_mock, authed_headers, no_fix_notifications):
+    # Only the Approver's shared link exists: the PR would come from the Approver's
+    # account, who then can't approve it — so ask the developer to connect their own.
+    db_mock.get_repo_link_for_url.side_effect = lambda url, uid, own_only=False: None if own_only else LINK
+    with patch("backend.services.auto_fix_service.run_auto_fix_page") as run:
+        resp = client.post("/api/auto-fix-page", json=BODY, headers=authed_headers)
+    assert resp.status_code == 409 and resp.get_json()["needs_own_link"]
+    assert "your own access token" in resp.get_json()["error"]
+    run.assert_not_called()

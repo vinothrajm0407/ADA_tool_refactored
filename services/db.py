@@ -3734,8 +3734,11 @@ def get_repo_link(link_id: int, user_id: int) -> dict | None:
     }
 
 
-def get_repo_link_for_url(page_url: str, user_id: int) -> dict | None:
+def get_repo_link_for_url(page_url: str, user_id: int, own_only: bool = False) -> dict | None:
     """
+    own_only=True: only this user's own link — for anything that acts on git as
+    them (opening a PR, approving, merging), so it is never done with someone
+    else's token. Default also allows an Approver's shared link (read-only uses).
     Find the repo link that best matches a page URL — same domain, and the
     longest PathPrefix that's actually a prefix of the page's path. Needed
     because Domain alone can't tell apart two sites sharing one host (e.g.
@@ -3754,8 +3757,8 @@ def get_repo_link_for_url(page_url: str, user_id: int) -> dict | None:
                    AccessToken, InstallationId, ConnectedAt
             FROM dbo.RepoLink
             WHERE Domain = ? AND Status = 'active'
-              AND (UserId = ? OR UserId IN (SELECT Id FROM dbo.Users WHERE Role = 'approver'))
-        """, domain, user_id)
+              AND (UserId = ? OR (? = 0 AND UserId IN (SELECT Id FROM dbo.Users WHERE Role = 'approver')))
+        """, domain, user_id, 1 if own_only else 0)
         rows = cur.fetchall()
     finally:
         conn.close()
@@ -3771,6 +3774,7 @@ def get_repo_link_for_url(page_url: str, user_id: int) -> dict | None:
     return {
         "id": best.Id,
         "user_id": user_id,
+        "owner_id": best.UserId,  # whose token this is (may differ from user_id when shared)
         "domain": best.Domain,
         "path_prefix": best.PathPrefix,
         "site_url": best.SiteUrl,
