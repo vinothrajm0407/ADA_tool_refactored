@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from backend.services import auto_fix_service, report_pdf_service
 from backend.services.fix_proof import wcag_criteria
-from backend.services.report_pdf_service import (_WCAG21_AA, _build_evidence_pack_html, audit_trail_csv,
+from backend.services.report_pdf_service import (_WCAG_AA, _build_evidence_pack_html, audit_trail_csv,
                                                  conformance_rows)
 
 
@@ -13,7 +13,7 @@ def test_wcag_criteria_handles_two_digit_criteria():
 
 
 def test_conformance_covers_all_50_criteria_with_honest_verdicts():
-    assert len(_WCAG21_AA) == 50
+    assert len(_WCAG_AA) == 55
     img = {"id": "image-alt", "tags": ["wcag111"], "nodes": [{}, {}]}
     label = {"id": "label", "tags": ["wcag412"], "nodes": [{}]}
     passes = [{"id": "button-name", "tags": ["wcag412"]}, {"id": "document-title", "tags": ["wcag242"]}]

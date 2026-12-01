@@ -34,7 +34,7 @@ const HOW_IT_WORKS = [
   { icon: BarChart3, title: 'Review and fix', body: 'Get a clear list of issues, with guidance and Auto-Fix to resolve them.' },
 ];
 
-const STANDARDS = ['WCAG 2.0 A/AA', 'WCAG 2.1 A/AA', 'ARIA', 'Color contrast', 'Forms & labels', 'Keyboard access'];
+const STANDARDS = ['WCAG 2.0 A/AA', 'WCAG 2.1 A/AA', 'WCAG 2.2 AA', 'ARIA', 'Color contrast', 'Forms & labels', 'Keyboard access'];
 
 function ScanOptionCards({ activeId, onSelect }) {
   return (
