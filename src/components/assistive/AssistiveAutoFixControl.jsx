@@ -35,8 +35,8 @@ export default function AssistiveAutoFixControl({ pageUrl, rule, node }) {
 
   if (fix.status === 'idle' && unavailable) {
     return (
-      <p className="m-0 shrink-0 max-w-[220px] inline-flex items-start gap-1.5 text-[11.5px] text-body bg-gray-50 border border-gray-100 rounded-lg px-2.5 py-1.5">
-        <Info size={13} className="text-gray-400 flex-shrink-0 mt-0.5" aria-hidden="true" /> {unavailable}
+      <p className="m-0 shrink-0 max-w-[220px] inline-flex items-start gap-1.5 text-[11px] text-body bg-gray-50 border border-gray-100 rounded-lg px-2.5 py-1.5">
+        <Info size={13} className="text-gray-500 flex-shrink-0 mt-0.5" aria-hidden="true" /> {unavailable}
       </p>
     );
   }
@@ -58,7 +58,7 @@ export default function AssistiveAutoFixControl({ pageUrl, rule, node }) {
         </span>
         <div className="flex flex-wrap gap-1.5">
           {AUTO_FIX_STEP_NAMES.map(name => (
-            <span key={name} className="text-[10.5px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-400">
+            <span key={name} className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
               {name}
             </span>
           ))}
@@ -72,22 +72,22 @@ export default function AssistiveAutoFixControl({ pageUrl, rule, node }) {
   return (
     <div className="flex flex-col gap-2 shrink-0 min-w-0 max-w-[220px]">
       {result.status === 'verified' ? (
-        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-sage">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-sage">
           <CheckCircle2 size={14} /> {result.merged ? 'Fix Verified & Merged' : 'Fix Verified'}
         </span>
       ) : (
-        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-coral">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-coral-700">
           <XCircle size={14} /> Auto Fix Failed
         </span>
       )}
       {(result.steps || []).length > 0 && (
         <div className="flex flex-col gap-1">
           {result.steps.map((s, i) => (
-            <div key={i} className="flex items-start gap-1.5 text-[11.5px] min-w-0">
-              {s.ok ? <CheckCircle2 size={11} className="text-sage flex-shrink-0 mt-0.5" /> : <XCircle size={11} className="text-coral flex-shrink-0 mt-0.5" />}
+            <div key={i} className="flex items-start gap-1.5 text-[11px] min-w-0">
+              {s.ok ? <CheckCircle2 size={11} className="text-sage flex-shrink-0 mt-0.5" /> : <XCircle size={11} className="text-coral-700 flex-shrink-0 mt-0.5" />}
               <span className="text-body min-w-0 break-words">
                 {s.name}
-                {s.detail && <span className="text-gray-400"> — {s.detail}</span>}
+                {s.detail && <span className="text-gray-500"> — {s.detail}</span>}
               </span>
             </div>
           ))}
@@ -107,7 +107,7 @@ export default function AssistiveAutoFixControl({ pageUrl, rule, node }) {
       )}
       {result.status === 'verified' && <FixProof proof={result.proof} />}
       {result.status !== 'verified' && result.error && (
-        <p className="text-[11.5px] text-coral m-0 break-words">{result.error}</p>
+        <p className="text-[11px] text-coral-700 m-0 break-words">{result.error}</p>
       )}
       <button type="button" onClick={handleAutoFix}
         className="inline-flex items-center gap-1.5 text-[11px] font-medium text-teal hover:underline w-fit">

@@ -30,7 +30,7 @@ function IncompleteRule({ rule }) {
   const wcagTags = (rule.tags || []).filter((t) => /^wcag\d/.test(t));
 
   return (
-    <li className="px-3.5 py-3 bg-amber/5 rounded-lg text-[13px]">
+    <li className="px-3.5 py-3 bg-amber/5 rounded-lg text-[12px]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -41,12 +41,12 @@ function IncompleteRule({ rule }) {
           {wcagTags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">
               {wcagTags.map((t) => (
-                <span key={t} className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 uppercase">{t}</span>
+                <span key={t} className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 uppercase">{t}</span>
               ))}
             </div>
           )}
         </div>
-        <span className="text-gray-400 flex-shrink-0 whitespace-nowrap">{nodes.length} element(s)</span>
+        <span className="text-gray-500 flex-shrink-0 whitespace-nowrap">{nodes.length} element(s)</span>
       </div>
 
       <div className="mt-2 flex items-center gap-3">
@@ -72,10 +72,10 @@ function IncompleteRule({ rule }) {
           {nodes.map((node, i) => (
             <div key={i} className="bg-white border border-amber/20 rounded-lg p-2.5">
               {node.target && (
-                <p className="font-mono text-[11.5px] text-gray-500 mb-1 break-all">{Array.isArray(node.target) ? node.target.join(', ') : node.target}</p>
+                <p className="font-mono text-[11px] text-gray-500 mb-1 break-all">{Array.isArray(node.target) ? node.target.join(', ') : node.target}</p>
               )}
               {node.html && (
-                <pre className="text-[11.5px] font-mono text-ink bg-ivory rounded p-2 overflow-x-auto whitespace-pre-wrap break-all m-0 mb-1.5">
+                <pre className="text-[11px] font-mono text-ink bg-ivory rounded p-2 overflow-x-auto whitespace-pre-wrap break-all m-0 mb-1.5">
                   {truncateHtml(node.html, 280)}
                 </pre>
               )}

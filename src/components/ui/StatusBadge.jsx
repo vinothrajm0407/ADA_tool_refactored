@@ -6,7 +6,7 @@ import React from 'react';
 const STATUS_CLASSES = {
   Passed:'bg-sage/15 text-sage-700',
   'Has issues':'bg-terracotta/15 text-terracotta-700',
-  'Needs review':'bg-amber/15 text-amber-700',
+  'Needs review':'bg-amber/15 text-amber-800',
   Failed:'bg-coral/15 text-coral-700',
   Running:'bg-teal/15 text-teal-700',
 };
@@ -14,7 +14,7 @@ const STATUS_CLASSES = {
 const SEVERITY_CLASSES = {
   Critical:'bg-coral/15 text-coral-700',
   Serious:'bg-terracotta/15 text-terracotta-700',
-  Moderate:'bg-amber/15 text-amber-700',
+  Moderate:'bg-amber/15 text-amber-800',
   Minor:'bg-sage/15 text-sage-700',
 };
 

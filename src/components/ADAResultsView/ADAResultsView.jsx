@@ -1,6 +1,6 @@
 import { apiFetch } from '../../utils/api';
 import React, { useState, useEffect } from 'react'
-import { ChevronRight, ChevronDown, Shield, Users, Clock, ExternalLink, Sparkles, BookOpen, Wand2, Loader2, CheckCircle2, XCircle, GitBranch, Info } from 'lucide-react'
+import { ChevronDown, Shield, Users, Clock, Sparkles, BookOpen, Wand2, Loader2, CheckCircle2, XCircle, GitBranch, Info, ArrowLeft, Monitor, Upload, FileJson, AlertTriangle, Flame, Check, Copy } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import {
   getRuleFixTips, getRuleWhyMatters, splitFailureSummary,
@@ -10,6 +10,8 @@ import { formatDateTime } from '../../utils/format'
 import { trackJob } from '../../utils/jobs'
 import IncompleteList from '../newscan/IncompleteList'
 import FixProof from '../ui/FixProof'
+import ScoreRing from '../ui/ScoreRing'
+import ScreenshotModal from '../newscan/ScreenshotModal'
 import { useAutoFixSupport, autoFixUnavailableReason } from '../../utils/autoFixSupport'
 
 const IMPACT_ORDER = ['critical', 'serious', 'moderate', 'minor']
@@ -104,40 +106,26 @@ const SEVERITY_ROWS = [
 ]
 
 const IMPACT_CLS = {
-  critical: 'bg-coral/10 text-coral',
+  critical: 'bg-coral/10 text-coral-700',
   serious:  'bg-terracotta/[0.15] text-terracotta',
-  moderate:'bg-amber/10 text-[#92400e]',
-  minor:    'bg-sage/[0.12] text-sage',
+  moderate: 'bg-amber/10 text-amber-800',
+  minor:    'bg-sage/[0.12] text-sage-700',
 }
 
-const DIAL_CLS = {
-  success:  'border-teal text-teal',
-  good:     'border-sage text-sage',
-  warning:  'border-amber text-amber',
-  serious:  'border-terracotta text-terracotta',
-  critical: 'border-coral text-coral',
-}
-
-const GRADE_CLS = {
-  success:  'bg-teal/10 text-teal',
-  good:     'bg-sage/[0.12] text-sage',
-  warning:'bg-amber/10 text-[#92400e]',
-  serious:  'bg-terracotta/[0.15] text-terracotta',
-  critical: 'bg-coral/10 text-coral',
-}
+const scoreColor = (v) => (v >= 70 ? '#16a34a' : v >= 50 ? '#d97706' : '#dc2626')
 
 const SEV_DOT_CLS = {
   critical: 'bg-coral',
   serious:  'bg-terracotta',
   moderate: 'bg-amber',
-  minor:'bg-gray-400',
+  minor:    'bg-sage',
 }
 
 const SEV_COUNT_CLS = {
-  critical: 'text-coral',
+  critical: 'text-coral-700',
   serious:  'text-terracotta',
-  moderate: 'text-amber',
-  minor:'text-gray-400',
+  moderate: 'text-amber-800',
+  minor:    'text-sage-700',
 }
 
 function ImpactBadge({ impact }) {
@@ -146,7 +134,7 @@ function ImpactBadge({ impact }) {
   const label = c.charAt(0).toUpperCase() + c.slice(1)
   const cls = IMPACT_CLS[c] ??'bg-gray-100 text-body'
   return (
-    <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase whitespace-nowrap ${cls}`}>
+    <span className={`inline-block px-1.5 rounded text-[11px] font-semibold tracking-wide uppercase flex-shrink-0 whitespace-nowrap ${cls}`}>
       {label}
     </span>
   )
@@ -182,14 +170,14 @@ function getNodeSummary(node) {
   return ''
 }
 
-const copyBtnBase = 'border rounded font-semibold whitespace-nowrap flex-shrink-0 font-[inherit] cursor-pointer transition-colors'
-const copyBtnIdle ='border-gray-200 bg-white text-body hover:border-teal hover:text-ink'
-const copyBtnDone = 'text-sage border-sage bg-transparent'
+const copyBtnBase = 'inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-solid text-xs font-semibold whitespace-nowrap flex-shrink-0 cursor-pointer transition-colors'
+const copyBtnIdle = 'border-gray-300 bg-white text-ink hover:border-teal hover:text-teal'
+const copyBtnDone = 'border-sage text-sage-700 bg-sage/10'
 
 const EFFORT_META = {
-  quick:       { label: 'Quick Fix',   desc: '< 30 min',  cls: 'text-sage bg-sage/10 border border-sage/20' },
-  moderate:    { label: 'Moderate',    desc: '1–4 hours', cls: 'text-amber bg-amber/10 border border-amber/20' },
-  significant: { label: 'Significant', desc: '1–2 days',  cls: 'text-coral bg-coral/10 border border-coral/20' },
+  quick:       { label: 'Quick Fix',   desc: '< 30 min',  cls: 'text-sage-700 bg-sage/10' },
+  moderate:    { label: 'Moderate',    desc: '1–4 hours', cls: 'text-amber-800 bg-amber/10' },
+  significant: { label: 'Significant', desc: '1–2 days',  cls: 'text-coral-700 bg-coral/10' },
 }
 
 function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pageUrl }) {
@@ -229,20 +217,20 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
   }
 
   return (
-    <div className="my-3.5 rounded-xl border border-teal/20 bg-white overflow-hidden shadow-[0_1px_6px_rgba(0,0,0,0.06)]">
+    <div className="rounded-lg border border-solid border-gray-200 bg-white overflow-hidden">
 
       {/* ── Header ── */}
-      <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-teal/10 bg-teal/[0.03]">
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-0 border-b border-solid border-gray-100 bg-teal/[0.03]">
         <div className="flex items-center gap-1.5">
           <Sparkles size={13} className="text-teal flex-shrink-0" />
-          <span className="text-[12.5px] font-semibold text-ink">Recommended Fix</span>
+          <span className="text-sm font-semibold text-ink">Recommended Fix</span>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap justify-end">
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${effortInfo.cls}`}>
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${effortInfo.cls}`}>
             <Clock size={9} />
             {effortInfo.label} · {effortInfo.desc}
           </span>
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-sage whitespace-nowrap">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sage whitespace-nowrap">
             <span className="w-1.5 h-1.5 rounded-full bg-sage inline-block flex-shrink-0" />
             High confidence
           </span>
@@ -250,15 +238,15 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
       </div>
 
       {/* ── Compliance + Impact row ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 border-b border-gray-100">
+      <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 border-0 border-b border-solid border-gray-100">
         <div className="flex items-center gap-2 px-4 py-2">
           <Shield size={12} className="text-teal flex-shrink-0" />
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
             {wcagMeta ? (
               <>
-                <span className="text-[11.5px] font-semibold text-teal whitespace-nowrap">WCAG {wcagMeta.criterion}</span>
+                <span className="text-xs font-semibold text-teal whitespace-nowrap">WCAG {wcagMeta.criterion}</span>
                 {wcagMeta.name && <span className="text-[11px] text-body truncate">· {wcagMeta.name}</span>}
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap ${wcagMeta.level === 'AA' ? 'bg-teal/10 text-teal' : 'bg-sage/10 text-sage'}`}>
+                <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap ${wcagMeta.level === 'AA' ? 'bg-teal/10 text-teal' : 'bg-sage/10 text-sage'}`}>
                   Level {wcagMeta.level}
                 </span>
               </>
@@ -271,7 +259,7 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
           <Users size={12} className="text-body flex-shrink-0 mt-0.5"/>
           <div className="flex flex-wrap gap-1">
             {impactedUsers.map(u => (
-              <span key={u} className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-100 text-body whitespace-nowrap">
+              <span key={u} className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-gray-100 text-body whitespace-nowrap">
                 {u}
               </span>
             ))}
@@ -280,18 +268,18 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
       </div>
 
       {/* ── Root cause ── */}
-      <div className="px-4 py-3 border-b border-gray-100">
-        <p className="text-[12.5px] text-body leading-relaxed m-0">{whyMatters}</p>
+      <div className="px-4 py-3 border-0 border-b border-solid border-gray-100">
+        <p className="text-sm text-body leading-relaxed m-0">{whyMatters}</p>
       </div>
 
       {/* ── Before / After code ── */}
       {codePair ? (
-        <div className="px-4 py-3 border-b border-gray-100">
+        <div className="px-4 py-3 border-0 border-b border-solid border-gray-100">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <div className="flex items-center gap-1.5 mb-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-coral/70 flex-shrink-0" />
-                <span className="text-[10px] font-bold uppercase tracking-widest text-coral/80">Before</span>
+                <span className="text-[11px] font-bold uppercase tracking-widest text-coral-700">Before</span>
               </div>
               <pre className="m-0 text-[11px] px-3 py-2.5 bg-coral/[0.05] border border-coral/15 rounded-lg text-ink overflow-x-auto whitespace-pre leading-relaxed font-mono">
                 {codePair.before}
@@ -301,12 +289,12 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-teal flex-shrink-0" />
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-teal">After</span>
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-teal">After</span>
                 </div>
                 <button type="button"
                   onClick={() => copyText(`code-${violationKey}`, codePair.after)}
-                  className={`${copyBtnBase} px-2 py-0.5 text-[10px] ${copied[`code-${violationKey}`] ? copyBtnDone : copyBtnIdle}`}>
-                  {copied[`code-${violationKey}`] ? '✓ Copied' : '⧉ Copy'}
+                  className={`${copyBtnBase} ${copied[`code-${violationKey}`] ? copyBtnDone : copyBtnIdle}`}>
+                  {copied[`code-${violationKey}`] ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
                 </button>
               </div>
               <pre className="m-0 text-[11px] px-3 py-2.5 bg-teal/[0.05] border border-teal/15 rounded-lg text-ink overflow-x-auto whitespace-pre leading-relaxed font-mono">
@@ -315,14 +303,14 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
             </div>
           </div>
           {tips.length > 0 && (
-            <ul className="mt-2.5 mb-0 pl-3.5 space-y-1 text-[11.5px] text-body leading-snug">
+            <ul className="mt-2.5 mb-0 pl-3.5 space-y-1 text-xs text-body leading-snug">
               {tips.map(tip => <li key={tip}>{tip}</li>)}
             </ul>
           )}
         </div>
       ) : tips.length > 0 && (
-        <div className="px-4 py-3 border-b border-gray-100">
-          <ul className="m-0 pl-3.5 space-y-1.5 text-[12.5px] text-body leading-snug">
+        <div className="px-4 py-3 border-0 border-b border-solid border-gray-100">
+          <ul className="m-0 pl-3.5 space-y-1.5 text-sm text-body leading-snug">
             {tips.map(tip => <li key={tip}>{tip}</li>)}
           </ul>
         </div>
@@ -330,15 +318,15 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
 
       {/* ── Validation checklist ── */}
       {validationSteps.length > 0 && (
-        <div className="px-4 py-3 border-b border-gray-100">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2 mt-0">
+        <div className="px-4 py-3 border-0 border-b border-solid border-gray-100">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-gray-500 mb-2 mt-0">
             Validation Checklist
           </p>
           <div className="flex flex-col gap-2">
             {validationSteps.map((step, i) => (
               <button key={i} type="button" onClick={() => toggleStep(i)}
                 className="flex items-center gap-2.5 text-left cursor-pointer bg-transparent border-0 p-0 font-[inherit] group">
-                <span className={`w-4 h-4 rounded flex-shrink-0 border-2 flex items-center justify-center transition-colors ${
+                <span className={`w-4 h-4 rounded flex-shrink-0 border-2 border-solid flex items-center justify-center transition-colors ${
                   checkedSteps.has(i)
                     ? 'bg-teal border-teal'
                     :'border-gray-300 group-hover:border-teal/60'
@@ -350,7 +338,7 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
                   )}
                 </span>
                 <span className={`text-[12px] leading-snug transition-colors ${
-                  checkedSteps.has(i) ?'line-through text-gray-400':'text-body'
+                  checkedSteps.has(i) ?'line-through text-gray-500':'text-body'
                 }`}>
                   {step}
                 </span>
@@ -362,15 +350,15 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
 
       {/* ── Auto Fix ── */}
       {canAutoFix && (
-        <div className="px-4 py-3 border-b border-gray-100">
+        <div className="px-4 py-3 border-0 border-b border-solid border-gray-100">
           {autoFixState === 'idle' && unavailable && (
-            <p className="m-0 inline-flex items-start gap-1.5 text-[11.5px] text-body bg-gray-50 border border-gray-100 rounded-lg px-2.5 py-1.5">
-              <Info size={13} className="text-gray-400 flex-shrink-0 mt-0.5" aria-hidden="true" /> {unavailable}
+            <p className="m-0 inline-flex items-start gap-1.5 text-xs text-body bg-gray-50 border border-gray-100 rounded-lg px-2.5 py-1.5">
+              <Info size={13} className="text-gray-500 flex-shrink-0 mt-0.5" aria-hidden="true" /> {unavailable}
             </p>
           )}
           {autoFixState === 'idle' && !unavailable && (
             <button type="button" onClick={handleAutoFix}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-teal text-white hover:bg-teal/90 transition-colors">
+              className="btn-primary !h-7 text-xs">
               <Wand2 size={13} /> Auto Fix
             </button>
           )}
@@ -381,7 +369,7 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {AUTO_FIX_STEP_NAMES.map(name => (
-                  <span key={name} className="text-[10.5px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-400">
+                  <span key={name} className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
                     {name}
                   </span>
                 ))}
@@ -392,25 +380,25 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
           {autoFixState === 'done' && autoFixResult && (
             <div className="flex flex-col gap-2">
               {autoFixResult.status === 'verified' ? (
-                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-sage">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-sage-700">
                   <CheckCircle2 size={14} /> {autoFixResult.merged ? 'Fix Verified & Merged' : 'Fix Verified'}
                 </span>
               ) : autoFixResult.status === 'already_fixed' ? (
-                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-sage">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-sage-700">
                   <CheckCircle2 size={14} /> Already Fixed
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-coral">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-coral-700">
                   <XCircle size={14} /> Auto Fix Failed
                 </span>
               )}
               {(autoFixResult.steps || []).length > 0 && (
                 <div className="flex flex-col gap-1">
                   {autoFixResult.steps.map((s, i) => (
-                    <div key={i} className="flex items-center gap-1.5 text-[11.5px]">
-                      {s.ok ? <CheckCircle2 size={11} className="text-sage flex-shrink-0" /> : <XCircle size={11} className="text-coral flex-shrink-0" />}
+                    <div key={i} className="flex items-center gap-1.5 text-xs">
+                      {s.ok ? <CheckCircle2 size={11} className="text-sage flex-shrink-0" /> : <XCircle size={11} className="text-coral-700 flex-shrink-0" />}
                       <span className="text-body">{s.name}</span>
-                      {s.detail && <span className="text-gray-400 truncate">— {s.detail}</span>}
+                      {s.detail && <span className="text-gray-500 truncate">— {s.detail}</span>}
                     </div>
                   ))}
                 </div>
@@ -429,7 +417,7 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
               )}
               {autoFixResult.status === 'verified' && <FixProof proof={autoFixResult.proof} />}
               {autoFixResult.status !== 'verified' && autoFixResult.error && (
-                <p className="text-[11.5px] text-coral m-0">{autoFixResult.error}</p>
+                <p className="text-xs text-coral-700 m-0">{autoFixResult.error}</p>
               )}
               <button type="button" onClick={handleAutoFix}
                 className="inline-flex items-center gap-1.5 text-[11px] font-medium text-teal hover:underline w-fit">
@@ -445,8 +433,8 @@ function RecommendedFixCard({ rule, wcagMeta, copied, copyText, violationKey, pa
         {tips.length > 0 && (
           <button type="button"
             onClick={() => copyText(`fix-${violationKey}`, tips.join('\n'))}
-            className={`${copyBtnBase} px-2.5 py-1 text-[11px] ${copied[`fix-${violationKey}`] ? copyBtnDone : copyBtnIdle}`}>
-            {copied[`fix-${violationKey}`] ? '✓ Copied' : '⧉ Copy Guidance'}
+            className={`${copyBtnBase} ${copied[`fix-${violationKey}`] ? copyBtnDone : copyBtnIdle}`}>
+            {copied[`fix-${violationKey}`] ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy steps</>}
           </button>
         )}
         {wcagMeta?.criterion && (
@@ -622,446 +610,363 @@ export default function ADAResultsView({ initialResult = null, processResult = n
     onClearResult?.()
   }
 
+  const fromHistory = scanIdToLoad != null
+  const metaLine = displayResult
+    ? [displayResult.url, displayResult.timestamp && formatDateTime(displayResult.timestamp)].filter(Boolean).join('  ·  ')
+    : 'Upload an axe-core (or compatible) JSON result to view summary, violations, and passed rules.'
+
   return (
-    <main className="flex-1 overflow-auto bg-ivory p-6 min-h-0">
-      <div>
-        <h1 className="mb-2 font-heading font-bold text-3xl text-ink">ADA Automation Results</h1>
-        <p className="mb-5 text-[15px] text-body">
-          Upload an axe-core (or compatible) JSON result to view summary, violations, and passed rules.
-        </p>
-
-        {displayResult && effectiveProcessResult?.usedFallback && (
-          <div className="px-4 py-3 bg-coral/10 text-coral rounded-lg mb-4" role="alert">
-            This result came from the fallback sample, not a live accessibility scan.
-            {effectiveProcessResult.fallbackError ? ` Scan error: ${effectiveProcessResult.fallbackError}` : ''}
+    <div className="flex-1 overflow-auto bg-ivory px-5 pb-5 min-h-0">
+      <div className="max-w-[1600px] mx-auto">
+        <div className="sticky top-0 z-20 -mx-5 mb-3 px-5 pt-5 pb-3 bg-ivory/95 backdrop-blur">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0 flex items-center gap-3">
+              {onClearResult && (
+                <button type="button" onClick={handleClearResult}
+                  aria-label={fromHistory ? 'Back to Audit History' : 'Back'} title={fromHistory ? 'Back to Audit History' : 'Back'}
+                  className="btn-secondary !h-8 !w-8 !px-0 flex-shrink-0">
+                  <ArrowLeft size={15} />
+                </button>
+              )}
+              <div className="min-w-0">
+                <h1 className="font-heading font-bold text-2xl text-ink m-0">{displayResult ? 'Audit results' : 'Upload audit results'}</h1>
+                <p className="text-sm text-body mt-1 mb-0 break-all">{metaLine}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {displayResult && (
+                <button type="button" disabled={!hasScreenshot} onClick={() => setScreenshotModal({ kind: 'full' })}
+                  title={hasScreenshot ? 'See the page as it was tested' : 'No screenshot was captured for this result. Screenshots are included when you run an audit from the app; they are not in sample or uploaded results from older runs.'}
+                  className="btn-secondary">
+                  <Monitor size={14} /> View page screenshot
+                </button>
+              )}
+              <label className="inline-flex items-center cursor-pointer">
+                <span className={`${displayResult ? 'btn-secondary' : 'btn-primary'} select-none`}>
+                  <Upload size={14} /> {displayResult ? 'Upload another file' : 'Choose result file'}
+                </span>
+                <input type="file" accept=".json,application/json" onChange={handleFile} className="sr-only" />
+              </label>
+              {displayResult && (
+                <button type="button" onClick={handleClearResult} className="btn-secondary">
+                  Clear result / Load another
+                </button>
+              )}
+            </div>
           </div>
-        )}
+        </div>
 
-        <div className="mb-5 flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center cursor-pointer">
-            <span className="px-5 py-2.5 bg-teal text-white rounded-lg font-semibold text-[15px] hover:opacity-90 transition-opacity select-none">
-              Choose result file
-            </span>
-            <input type="file" accept=".json,application/json" onChange={handleFile} className="sr-only" />
-          </label>
+        <div className="space-y-3">
+          {displayResult && effectiveProcessResult?.usedFallback && (
+            <div className="px-3 py-2 bg-coral/10 text-coral-700 text-sm rounded-lg" role="alert">
+              This result came from the fallback sample, not a live accessibility scan.
+              {effectiveProcessResult.fallbackError ? ` Scan error: ${effectiveProcessResult.fallbackError}` : ''}
+            </div>
+          )}
+
+          {error && (
+            <div className="px-3 py-2 bg-coral/10 text-coral-700 text-sm rounded-lg" role="alert">{error}</div>
+          )}
+
+          {scanIdToLoad != null && loadingScan && (
+            <p className="m-0 p-5 bg-white border border-dashed border-gray-200 rounded-xl text-sm text-body text-center" role="status">
+              Loading scan result…
+            </p>
+          )}
+          {scanIdToLoad != null && loadScanError && !loadingScan && (
+            <div className="px-3 py-2 bg-coral/10 text-coral-700 text-sm rounded-lg flex flex-wrap items-center gap-3" role="alert">
+              <span>{loadScanError}</span>
+              {onClearResult && (
+                <button type="button" onClick={onClearResult} className="btn-secondary">Close</button>
+              )}
+            </div>
+          )}
+
+          {displayResult && loadedScanResult && (
+            <p className="m-0 px-3 py-2 bg-teal/10 rounded-lg text-xs text-teal-800">
+              Viewing stored scan from history (URL: {displayResult.url || '—'}).
+            </p>
+          )}
+          {displayResult && initialResult && !result && !loadedScanResult && (
+            <p className="m-0 px-3 py-2 bg-teal/10 rounded-lg text-xs text-teal-800">
+              Showing result from your last audit (URL: {displayResult.url || '—'}).
+            </p>
+          )}
+
+          {!displayResult && !error && !(scanIdToLoad != null && (loadingScan || loadScanError)) && (
+            <div className="card px-6 py-8 text-center">
+              <div className="w-12 h-12 rounded-xl bg-teal/10 flex items-center justify-center mx-auto mb-3">
+                <FileJson className="w-6 h-6 text-teal" aria-hidden="true" />
+              </div>
+              <p className="font-heading font-semibold text-base text-ink m-0 mb-1">No result loaded</p>
+              <p className="text-sm text-body m-0">Use <strong className="text-ink">Choose result file</strong> above to upload a JSON file (e.g. CollectionPageADACheck*.json).</p>
+            </div>
+          )}
+
+          {displayResult && !hasScreenshot && effectiveProcessResult?.usedFallback && (
+            <div className="px-3 py-2 bg-black/[0.04] rounded-lg text-xs text-body space-y-2">
+              <p className="m-0"><strong className="text-ink">Screenshots are not available</strong> because the accessibility check could not run; a fallback result was used instead.</p>
+              {effectiveProcessResult.fallbackError && (
+                <p className="m-0 font-mono text-[12px] text-coral-700">{effectiveProcessResult.fallbackError}</p>
+              )}
+              {(effectiveProcessResult.fallbackError || '').toLowerCase().includes('greenlet') || (effectiveProcessResult.fallbackError || '').toLowerCase().includes('dll') ? (
+                <>
+                  <p className="m-0"><strong className="text-ink">Fix (Windows):</strong> Install the <strong className="text-ink">Microsoft Visual C++ Redistributable</strong>, then re-run.</p>
+                  <ol className="pl-5 my-1 list-decimal">
+                    <li>Download and install: <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" target="_blank" rel="noopener noreferrer" className="text-teal hover:underline">VC++ Redistributable x64</a> (one-time).</li>
+                    <li>Restart your terminal, then from the project folder run:</li>
+                  </ol>
+                  <pre className="m-0 px-3 py-2 bg-black/[0.06] rounded-lg text-xs overflow-x-auto font-mono">python -m playwright install chromium</pre>
+                  <p className="m-0">Then run <code className="font-mono bg-black/[0.06] px-1 rounded">python app.py</code> and try <strong className="text-ink">Process</strong> again. See <code className="font-mono bg-black/[0.06] px-1 rounded">TROUBLESHOOTING.md</code> in the project for more.</p>
+                </>
+              ) : (
+                <>
+                  <p className="m-0">To get screenshots, install Playwright&apos;s Chromium from the project folder:</p>
+                  <pre className="m-0 px-3 py-2 bg-black/[0.06] rounded-lg text-xs overflow-x-auto font-mono">python -m playwright install chromium</pre>
+                  <p className="m-0">Then run the app with <code className="font-mono bg-black/[0.06] px-1 rounded">python app.py</code> and try <strong className="text-ink">Process</strong> again.</p>
+                </>
+              )}
+            </div>
+          )}
+
           {displayResult && (
-            <button type="button" onClick={handleClearResult}
-              className="px-3.5 py-2 bg-transparent border border-gray-200 rounded-lg text-[13px] text-body cursor-pointer font-[inherit] hover:bg-black/[0.04] hover:text-ink transition-colors">
-              Clear result / Load another
-            </button>
+            <>
+              {/* Summary: score, severity, engine and counts */}
+              <section aria-label="Run summary"
+                className="card accent-top px-4 py-3.5 shadow-pop border-teal/25 bg-gradient-to-br from-white via-white to-teal/[0.07]"
+                style={{ '--accent': scoreColor(score) }}>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                  <ScoreRing light value={score} color={scoreColor(score)} className="w-20 h-20" />
+                  <div className="min-w-0 flex-1 basis-[260px]">
+                    <p className="font-heading font-semibold text-lg text-ink m-0 leading-tight">
+                      Grade {gradeInfo.grade} <span className="font-normal text-body text-sm">· {scoreMessage(score)}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5" aria-label="Severity breakdown">
+                      {SEVERITY_ROWS.map(({ key, label, sublabel }) => (
+                        <span key={key} className="inline-flex items-center gap-1.5 text-xs text-body" title={sublabel}>
+                          <span className={`w-2 h-2 rounded-full ${SEV_DOT_CLS[key]}`} aria-hidden="true" />
+                          {label} <strong className={`font-semibold tabular-nums ${SEV_COUNT_CLS[key]}`}>{severityBreakdown[key]}</strong>
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-xs text-body mt-1.5 mb-0">
+                      {[
+                        `${displayResult.testEngine?.name ?? 'axe-core'} ${displayResult.testEngine?.version ?? ''}`.trim(),
+                        displayResult.testEnvironment?.windowWidth && `${displayResult.testEnvironment.windowWidth} × ${displayResult.testEnvironment.windowHeight}`,
+                        scanProfile,
+                      ].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    {[
+                      { v: violations.length, l: 'Violations', t: 'text-coral-700' },
+                      { v: passes.length, l: 'Passed', t: 'text-sage-700' },
+                      { v: incomplete.length, l: 'Incomplete', t: 'text-amber-800' },
+                      { v: `${passRate}%`, l: 'Pass rate', t: 'text-ink' },
+                    ].map(({ v, l, t }) => (
+                      <div key={l} className="min-w-[78px] rounded-lg border border-solid border-gray-200 bg-white px-3 py-1.5">
+                        <p className={`font-heading font-bold text-xl leading-none m-0 tabular-nums ${t}`}>{v}</p>
+                        <p className="text-xs text-body mt-1 mb-0">{l}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              <div className="grid lg:grid-cols-[minmax(0,1fr)_280px] gap-3 items-start">
+                <div className="min-w-0 space-y-3">
+                  <section className="card p-3" aria-label="Violations">
+                    <div className="flex items-center gap-2 flex-wrap mb-2">
+                      <h2 className="font-heading font-semibold text-base text-ink m-0 mr-auto">
+                        Violations <span className="text-sm font-normal text-body">({filteredViolations.length}{filteredViolations.length !== violations.length ? ` of ${violations.length}` : ''})</span>
+                      </h2>
+                      <label className="sr-only" htmlFor="ada-search">Search violations</label>
+                      <input id="ada-search" type="search" placeholder="Search problems, e.g. button has no name"
+                        value={search} onChange={(e) => setSearch(e.target.value)} className="field-sm !w-64" />
+                    </div>
+                    {Object.keys(impactCounts).length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 mb-3" role="group" aria-label="Filter by impact">
+                        {IMPACT_ORDER.filter((i) => impactCounts[i]).map((i) => {
+                          const on = filterImpact.includes(i)
+                          return (
+                            <button key={i} type="button" aria-pressed={on}
+                              onClick={() => setFilterImpact((prev) => (on ? prev.filter((x) => x !== i) : [...prev, i]))}
+                              className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-solid text-xs font-semibold cursor-pointer transition-colors ${on ? 'bg-ink text-white border-ink' : 'bg-white text-ink border-gray-300 hover:border-gray-400'}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${SEV_DOT_CLS[i]}`} aria-hidden="true" />
+                              {i.charAt(0).toUpperCase() + i.slice(1)} · {impactCounts[i]}
+                            </button>
+                          )
+                        })}
+                        {(filterImpact.length > 0 || search) && (
+                          <button type="button" onClick={() => { setFilterImpact([]); setSearch('') }}
+                            className="ml-1 text-xs font-semibold text-teal hover:underline">Clear filters</button>
+                        )}
+                      </div>
+                    )}
+                    {filteredViolations.length === 0 ? (
+                      <p className="text-sm text-body m-0 py-4 text-center">
+                        {violations.length === 0 ? 'No violations found in this result.' : 'No violations match the current filters.'}
+                      </p>
+                    ) : (
+                      <ul className="list-none m-0 p-0 flex flex-col gap-1.5">
+                        {filteredViolations.map((rule, violationIndex) => {
+                          const key = `${rule.id || JSON.stringify(rule)}-${violationIndex}`
+                          const isExpanded = expandedRule === key
+                          const wcagMeta = wcagTagToMeta(rule.tags)
+                          const impact = (rule.impact || 'minor').toLowerCase()
+                          return (
+                            <li key={key} id={`vi-${rule.id || violationIndex}`}
+                              className="border border-solid border-gray-200 rounded-xl overflow-hidden bg-white hover:border-teal/40 hover:shadow-soft transition-all">
+                              <button type="button" aria-expanded={isExpanded}
+                                onClick={() => setExpandedRule(isExpanded ? null : key)}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-left bg-white hover:bg-gray-50/80 transition-colors">
+                                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${SEV_DOT_CLS[impact] || 'bg-gray-400'}`} aria-hidden="true" />
+                                <span className="min-w-0 flex flex-col gap-0.5 flex-1">
+                                  <span className="font-semibold text-sm text-ink truncate">{formatRuleTitle(rule)}</span>
+                                  {getRuleWho(rule.id) && <span className="text-xs text-body">{getRuleWho(rule.id)}</span>}
+                                  {rule.id && <span className="font-mono text-[11px] text-body">Rule: {rule.id}</span>}
+                                </span>
+                                <span className="text-xs text-body whitespace-nowrap" title="Affected elements">
+                                  {rule.nodes?.length ?? 0} element{(rule.nodes?.length ?? 0) !== 1 ? 's' : ''}
+                                </span>
+                                <ImpactBadge impact={rule.impact} />
+                                {wcagMeta && (
+                                  <span className="text-[11px] font-semibold px-1.5 rounded bg-teal/10 text-teal-800 whitespace-nowrap flex-shrink-0">
+                                    WCAG {wcagMeta.criterion} {wcagMeta.level}
+                                  </span>
+                                )}
+                                <ChevronDown size={14} aria-hidden="true" className={`text-gray-500 flex-shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                              </button>
+
+                              {isExpanded && (
+                                <div className="px-3 py-3 border-0 border-t border-solid border-gray-200 bg-gray-50 text-sm space-y-2.5 reveal-down">
+                                  {rule.screenshot && typeof rule.screenshot === 'string' && rule.screenshot.trim() && (
+                                    <button type="button" onClick={() => setScreenshotModal({ kind: 'rule', ruleKey: key })} className="btn-secondary !h-7 text-xs">
+                                      <Monitor size={13} /> View screenshot
+                                    </button>
+                                  )}
+                                  <div>
+                                    <p className="m-0 text-ink">{rule.description}</p>
+                                    <p className="m-0 mt-0.5 text-body">{rule.help}</p>
+                                  </div>
+
+                                  <RecommendedFixCard
+                                    rule={rule}
+                                    wcagMeta={wcagMeta}
+                                    copied={copied}
+                                    copyText={copyText}
+                                    violationKey={key}
+                                    pageUrl={displayResult.url}
+                                  />
+
+                                  <div>
+                                    <p className="text-[11px] font-bold uppercase tracking-widest text-body m-0 mb-1.5">
+                                      Affected elements ({rule.nodes?.length ?? 0})
+                                    </p>
+                                    <div className="space-y-2">
+                                      {(rule.nodes || []).slice(0, 20).map((node, idx) => (
+                                        <div key={idx} className="rounded-lg bg-white border border-solid border-gray-200 p-3">
+                                          <div className="flex items-start justify-between gap-2 mb-1">
+                                            <code className="block text-xs break-all text-body">
+                                              {(node.target && (Array.isArray(node.target) ? node.target.flat().join(' ') : node.target)) || '—'}
+                                            </code>
+                                            <button type="button" onClick={() => copyText(`node-${key}-${idx}`, node.html || '')}
+                                              className={`${copyBtnBase} ${copied[`node-${key}-${idx}`] ? copyBtnDone : copyBtnIdle}`}>
+                                              {copied[`node-${key}-${idx}`] ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                                            </button>
+                                          </div>
+                                          {getNodeSummary(node) && (
+                                            <p className="text-xs text-amber-800 bg-amber/10 rounded-md px-2 py-1 mt-0 mb-2 leading-snug">{getNodeSummary(node)}</p>
+                                          )}
+                                          <pre className="m-0 text-xs bg-gray-900 text-emerald-300 rounded-lg px-3 py-2 whitespace-pre-wrap break-all max-h-[120px] overflow-auto font-mono">
+                                            {node.html || '—'}
+                                          </pre>
+                                        </div>
+                                      ))}
+                                    </div>
+                                    {(rule.nodes?.length ?? 0) > 20 && (
+                                      <p className="mt-2 mb-0 text-xs text-body">… and {(rule.nodes?.length ?? 0) - 20} more</p>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </section>
+
+                  {/* Needs review (collapsible) — axe's "incomplete" results: not a
+                      confirmed violation, but axe couldn't automatically tell pass
+                      from fail (e.g. a contrast check it can't resolve), so a human
+                      needs to look. */}
+                  {incomplete.length > 0 && (
+                    <section className="card" aria-label="Needs manual review">
+                      <button type="button" onClick={() => setShowIncomplete((p) => !p)} aria-expanded={showIncomplete}
+                        className="w-full flex items-center gap-2 px-3 h-9 text-left cursor-pointer hover:bg-gray-50 rounded-xl">
+                        <AlertTriangle size={14} className="text-amber-800 flex-shrink-0" aria-hidden="true" />
+                        <span className="font-heading font-semibold text-sm text-ink flex-1">Needs manual review ({incomplete.length})</span>
+                        <ChevronDown size={14} aria-hidden="true" className={`text-gray-500 transition-transform duration-200 ${showIncomplete ? 'rotate-180' : ''}`} />
+                      </button>
+                      {showIncomplete && <div className="px-3 pb-3"><IncompleteList incomplete={incomplete} /></div>}
+                    </section>
+                  )}
+
+                  {/* Passes (collapsible) */}
+                  <section className="card" aria-label="Passed rules">
+                    <button type="button" onClick={() => setShowPasses((p) => !p)} aria-expanded={showPasses}
+                      className="w-full flex items-center gap-2 px-3 h-9 text-left cursor-pointer hover:bg-gray-50 rounded-xl">
+                      <CheckCircle2 size={14} className="text-sage-700 flex-shrink-0" aria-hidden="true" />
+                      <span className="font-heading font-semibold text-sm text-ink flex-1">Passed rules ({passes.length})</span>
+                      <ChevronDown size={14} aria-hidden="true" className={`text-gray-500 transition-transform duration-200 ${showPasses ? 'rotate-180' : ''}`} />
+                    </button>
+                    {showPasses && (
+                      <ul className="list-none m-0 px-3 pb-3 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
+                        {passes.map((rule) => (
+                          <li key={rule.id || JSON.stringify(rule)}
+                            className="flex justify-between px-2.5 py-1.5 bg-gray-50 rounded-lg text-xs">
+                            <span className="font-mono text-ink">{rule.id}</span>
+                            <span className="text-body">{rule.nodes?.length ?? 0} nodes</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </div>
+
+                {topIssues.length > 0 && (
+                  <div role="group" aria-label="Top issues summary" className="lg:sticky lg:top-24 min-w-0">
+                    <section className="card">
+                      <h2 className="font-heading font-semibold text-sm text-ink m-0 px-3 h-9 flex items-center gap-2">
+                        <Flame size={14} className="text-teal" aria-hidden="true" /> Fix these first
+                      </h2>
+                      <ul className="list-none m-0 px-3 pb-3 space-y-0.5">
+                        {topIssues.map((issue) => (
+                          <li key={issue.id}>
+                            <button type="button" onClick={() => scrollToViolation(issue.id)} title={issue.title}
+                              className="w-full flex items-center gap-2 px-1.5 h-8 rounded-md text-left cursor-pointer hover:bg-teal/5 transition-colors">
+                              <span className="flex-1 min-w-0 text-xs font-medium text-ink truncate">{issue.title}</span>
+                              <span className="w-10 h-1 bg-gray-100 rounded-full overflow-hidden flex-shrink-0">
+                                <span className="block h-full bg-teal rounded-full" style={{ width: `${Math.round((issue.count / maxTopCount) * 100)}%` }} />
+                              </span>
+                              <span className="text-xs font-bold text-coral-700 tabular-nums w-5 text-right flex-shrink-0">{issue.count}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
 
-        {error && (
-          <div className="px-4 py-3 bg-coral/10 text-coral rounded-lg mb-4" role="alert">{error}</div>
-        )}
-
-        {scanIdToLoad != null && loadingScan && (
-          <p className="p-6 bg-white border border-dashed border-gray-200 rounded-xl text-body text-center">
-            Loading scan result…
-          </p>
-        )}
-        {scanIdToLoad != null && loadScanError && !loadingScan && (
-          <div className="px-4 py-3 bg-coral/10 text-coral rounded-lg mb-4 flex flex-wrap items-center gap-3" role="alert">
-            <span>{loadScanError}</span>
-            {onClearResult && (
-              <button type="button" onClick={onClearResult}
-                className="px-3.5 py-2 bg-transparent border border-coral/40 rounded-lg text-[13px] font-[inherit] cursor-pointer text-coral hover:bg-coral/10 transition-colors">
-                Close
-              </button>
-            )}
-          </div>
-        )}
-
-        {displayResult && loadedScanResult && (
-          <p className="mb-3 px-3.5 py-2.5 bg-teal/10 rounded-lg text-sm text-body">
-            Viewing stored scan from history (URL: {displayResult.url || '—'}).
-          </p>
-        )}
-        {displayResult && initialResult && !result && !loadedScanResult && (
-          <p className="mb-3 px-3.5 py-2.5 bg-teal/10 rounded-lg text-sm text-body">
-            Showing result from your last ADA check (URL: {displayResult.url || '—'}).
-          </p>
-        )}
-
-        {!displayResult && !error && !(scanIdToLoad != null && (loadingScan || loadScanError)) && (
-          <div className="p-6 bg-white border border-dashed border-gray-200 rounded-xl text-body text-center">
-            <p>No result loaded. Use the button above to upload a JSON file (e.g. CollectionPageADACheck*.json).</p>
-          </div>
-        )}
-
-        {displayResult && hasScreenshot && (
-          <section className="bg-white rounded-xl p-5 mb-6"aria-label="Screenshot of tested page">
-            <h2 className="mb-2 font-heading font-semibold text-lg text-ink">Page screenshot</h2>
-            <p className="mb-3 text-sm text-body leading-snug">
-              View the page as it was when the accessibility check ran.
-            </p>
-            <button type="button" onClick={() => setScreenshotModal({ kind: 'full' })}
-              className="px-5 py-2.5 bg-teal text-white rounded-lg font-semibold text-[15px] cursor-pointer border-none font-[inherit] hover:opacity-90 transition-opacity">
-              View page screenshot
-            </button>
-          </section>
-        )}
-
-        {displayResult && !hasScreenshot && (
-          <div className="mb-5 px-4 py-3 bg-black/[0.05] rounded-lg text-sm text-body space-y-2">
-            {effectiveProcessResult?.usedFallback ? (
-              <>
-                <p><strong className="text-ink">Screenshots are not available</strong> because the accessibility check could not run; a fallback result was used instead.</p>
-                {effectiveProcessResult.fallbackError && (
-                  <p className="font-mono text-[12.8px] text-coral">{effectiveProcessResult.fallbackError}</p>
-                )}
-                {(effectiveProcessResult.fallbackError || '').toLowerCase().includes('greenlet') || (effectiveProcessResult.fallbackError || '').toLowerCase().includes('dll') ? (
-                  <>
-                    <p><strong className="text-ink">Fix (Windows):</strong> Install the <strong className="text-ink">Microsoft Visual C++ Redistributable</strong>, then re-run.</p>
-                    <ol className="pl-5 my-2 list-decimal">
-                      <li>Download and install: <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" target="_blank" rel="noopener noreferrer" className="text-teal hover:underline">VC++ Redistributable x64</a> (one-time).</li>
-                      <li>Restart your terminal, then from the project folder run:</li>
-                    </ol>
-                    <pre className="my-2 px-3 py-2.5 bg-black/[0.06] rounded-lg text-[13.6px] overflow-x-auto font-mono">python -m playwright install chromium</pre>
-                    <p>Then run <code className="font-mono bg-black/[0.06] px-1 rounded">python app.py</code> and try <strong className="text-ink">Process</strong> again. See <code className="font-mono bg-black/[0.06] px-1 rounded">TROUBLESHOOTING.md</code> in the project for more.</p>
-                  </>
-                ) : (
-                  <>
-                    <p>To get screenshots, install Playwright's Chromium from the project folder:</p>
-                    <pre className="my-2 px-3 py-2.5 bg-black/[0.06] rounded-lg text-[13.6px] overflow-x-auto font-mono">python -m playwright install chromium</pre>
-                    <p>Then run the app with <code className="font-mono bg-black/[0.06] px-1 rounded">python app.py</code> and try <strong className="text-ink">Process</strong> again.</p>
-                  </>
-                )}
-              </>
-            ) : (
-              <p>
-                No screenshot for this result. Screenshots are included when you run <strong className="text-ink">Process</strong> from the app; they are not in sample or uploaded results from older runs.
-              </p>
-            )}
-          </div>
-        )}
-
-        {displayResult && (
-          <>
-            {/* Score + Severity grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-6">
-              <section className="bg-white rounded-xl p-5"aria-label="Accessibility Score">
-                <h2 className="mb-4 text-[11px] font-bold tracking-[0.06em] uppercase text-gray-400">
-                  Accessibility Score
-                </h2>
-                <div className="flex items-center gap-5">
-                  <div className={`w-[88px] h-[88px] rounded-full border-4 flex flex-col items-center justify-center flex-shrink-0 ${DIAL_CLS[gradeInfo.color]}`}>
-                    <span className="text-[26px] font-extrabold leading-none tracking-tight">{score}</span>
-                    <span className="text-[11px] font-semibold opacity-65 mt-0.5">/ 100</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={`inline-block text-[14px] font-bold px-2.5 py-0.5 rounded-full mb-2 ${GRADE_CLS[gradeInfo.color]}`}>
-                      Grade {gradeInfo.grade}
-                    </span>
-                    <p className="m-0 text-[13px] text-body leading-snug">{scoreMessage(score)}</p>
-                  </div>
-                </div>
-              </section>
-
-              <section className="bg-white rounded-xl p-5"aria-label="Severity Breakdown">
-                <h2 className="mb-4 text-[11px] font-bold tracking-[0.06em] uppercase text-gray-400">
-                  Severity Breakdown
-                </h2>
-                <div className="flex flex-col gap-2.5">
-                  {SEVERITY_ROWS.map(({ key, label, sublabel }) => (
-                    <div key={key} className="flex items-center gap-2.5">
-                      <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${SEV_DOT_CLS[key]}`} />
-                      <div className="flex-1 flex items-baseline gap-1.5">
-                        <span className="text-sm text-body">{label}</span>
-                        <span className="text-[11px] text-gray-400">{sublabel}</span>
-                      </div>
-                      <span className={`text-base font-bold min-w-[28px] text-right ${SEV_COUNT_CLS[key]}`}>
-                        {severityBreakdown[key]}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </div>
-
-            {/* Summary */}
-            <section className="bg-white rounded-xl p-5 mb-6"aria-label="Run summary">
-              <h2 className="mb-4 font-heading font-semibold text-lg text-ink">Summary</h2>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4 mb-5">
-                <div className="flex flex-col gap-1">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.03em] text-gray-400">URL</span>
-                  <a href={displayResult.url} target="_blank" rel="noopener noreferrer"
-                    className="text-sm text-teal break-all hover:underline">
-                    {displayResult.url || '—'}
-                  </a>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.03em] text-gray-400">Timestamp</span>
-                  <span className="text-sm text-ink">{formatDateTime(displayResult.timestamp)}</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.03em] text-gray-400">Engine</span>
-                  <span className="text-sm text-ink">{displayResult.testEngine?.name} {displayResult.testEngine?.version}</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.03em] text-gray-400">Viewport</span>
-                  <span className="text-sm text-ink">{displayResult.testEnvironment?.windowWidth} × {displayResult.testEnvironment?.windowHeight}</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.03em] text-gray-400">Scan profile</span>
-                  <span className="text-sm text-ink">{scanProfile}</span>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-5 mb-3">
-                <div className="flex flex-col items-center min-w-[70px]">
-                  <span className="text-2xl font-bold text-sage">{passes.length}</span>
-                  <span className="text-xs text-gray-400">Passed</span>
-                </div>
-                <div className="flex flex-col items-center min-w-[70px]">
-                  <span className="text-2xl font-bold text-coral">{violations.length}</span>
-                  <span className="text-xs text-gray-400">Violations</span>
-                </div>
-                <div className="flex flex-col items-center min-w-[70px]">
-                  <span className="text-2xl font-bold text-amber">{incomplete.length}</span>
-                  <span className="text-xs text-gray-400">Incomplete</span>
-                </div>
-                <div className="flex flex-col items-center min-w-[70px]">
-                  <span className="text-2xl font-bold text-ink">{passRate}%</span>
-                  <span className="text-xs text-gray-400">Pass rate</span>
-                </div>
-              </div>
-              {Object.keys(impactCounts).length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.03em] text-gray-400">By impact:</span>
-                  {IMPACT_ORDER.filter((i) => impactCounts[i]).map((i) => (
-                    <span key={i} className="inline-flex items-center gap-1.5">
-                      <ImpactBadge impact={i} /> {impactCounts[i]}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* Filters */}
-            {(violations.length > 0 || search) && (
-              <div className="flex flex-wrap gap-4 items-center mb-5">
-                <input
-                  type="search"
-                  placeholder="Search problems, e.g. button has no name"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="flex-1 min-w-[200px] px-3.5 py-2.5 border border-gray-200 rounded-lg bg-white text-ink text-[15px] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal transition-colors"
-                  aria-label="Search violations"
-                />
-                <div className="flex flex-wrap gap-3">
-                  {IMPACT_ORDER.map((i) => (
-                    <label key={i} className="inline-flex items-center gap-1.5 cursor-pointer text-sm">
-                      <input
-                        type="checkbox"
-                        checked={filterImpact.includes(i)}
-                        onChange={(e) =>
-                          setFilterImpact((prev) =>
-                            e.target.checked ? [...prev, i] : prev.filter((x) => x !== i)
-                          )
-                        }
-                        className="accent-teal"
-                      />
-                      <ImpactBadge impact={i} />
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Top Issues */}
-            {topIssues.length > 0 && (
-              <section className="bg-white rounded-xl px-6 py-5 mb-6"aria-label="Top issues summary">
-                <h2 className="mb-3.5 font-heading font-semibold text-lg text-ink">Top Issues</h2>
-                <ul className="list-none m-0 p-0 flex flex-col gap-1.5">
-                  {topIssues.map((issue) => (
-                    <li key={issue.id}>
-                      <button type="button" onClick={() => scrollToViolation(issue.id)} title={`Scroll to ${issue.id}`}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 border-none bg-ivory rounded-lg cursor-pointer text-left hover:bg-teal/[0.08] transition-colors font-[inherit]">
-                        <span className="flex-1 text-sm font-medium text-ink whitespace-nowrap overflow-hidden text-ellipsis min-w-0">
-                          {issue.title}
-                        </span>
-                        <span className="w-[100px] h-1.5 bg-gray-200 rounded-full overflow-hidden flex-shrink-0">
-                          <span className="block h-full bg-teal rounded-full"
-                            style={{ width: `${Math.round((issue.count / maxTopCount) * 100)}%`, transition: 'width 0.4s ease-out' }} />
-                        </span>
-                        <span className="min-w-[28px] text-right text-[13px] font-bold text-coral flex-shrink-0">
-                          {issue.count}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {/* Violations */}
-            <section className="bg-white rounded-xl p-5 mb-6"aria-label="Violations">
-              <h2 className="mb-4 font-heading font-semibold text-lg text-ink">
-                Violations ({filteredViolations.length})
-              </h2>
-              {filteredViolations.length === 0 ? (
-                <p className="text-[15px] text-gray-400">No violations match the current filters.</p>
-              ) : (
-                <ul className="list-none m-0 p-0 flex flex-col gap-2.5">
-                  {filteredViolations.map((rule, violationIndex) => {
-                    const key = `${rule.id || JSON.stringify(rule)}-${violationIndex}`
-                    const isExpanded = expandedRule === key
-                    const wcagMeta = wcagTagToMeta(rule.tags)
-                    return (
-                      <li key={key} id={`vi-${rule.id || violationIndex}`}
-                        className="border border-gray-100 rounded-xl overflow-hidden bg-white hover:border-teal/40 hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)] hover:-translate-y-px transition-all duration-150">
-                        <div
-                          className="flex items-center gap-2.5 px-3.5 py-3 cursor-pointer bg-teal/[0.04] hover:bg-teal/[0.08] transition-colors"
-                          onClick={() => setExpandedRule(isExpanded ? null : key)}
-                          onKeyDown={(e) => e.key === 'Enter' && setExpandedRule(isExpanded ? null : key)}
-                          role="button" tabIndex={0} aria-expanded={isExpanded}
-                        >
-                          <div className="min-w-0 flex flex-col gap-0.5 flex-1">
-                            <span className="font-semibold text-[14.8px] text-ink overflow-hidden text-ellipsis whitespace-nowrap">
-                              {formatRuleTitle(rule)}
-                            </span>
-                            {getRuleWho(rule.id) && <span className="text-[12.5px] text-body">{getRuleWho(rule.id)}</span>}
-                            {rule.id && (
-                              <span className="font-mono text-[11.2px] text-gray-400 opacity-80">
-                                Rule: {rule.id}
-                              </span>
-                            )}
-                          </div>
-                          <span className="min-w-[24px] h-6 px-2 rounded-full inline-flex items-center justify-center bg-ivory text-body text-xs font-bold border border-gray-100 mx-1"title="Affected elements">
-                            {rule.nodes?.length ?? 0}
-                          </span>
-                          <ImpactBadge impact={rule.impact} />
-                          {wcagMeta && (
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.04em] uppercase bg-teal/10 text-teal whitespace-nowrap flex-shrink-0">
-                              WCAG {wcagMeta.criterion} {wcagMeta.level}
-                            </span>
-                          )}
-                          <span className="text-gray-400 ml-1 flex-shrink-0 flex items-center">
-                            {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                          </span>
-                        </div>
-
-                        {isExpanded && (
-                          <div className="px-3.5 py-3.5 border-t border-gray-100 text-sm">
-                            {rule.screenshot && typeof rule.screenshot === 'string' && rule.screenshot.trim() && (
-                              <div className="mb-3">
-                                <button type="button" onClick={() => setScreenshotModal({ kind: 'rule', ruleKey: key })}
-                                  className="px-3.5 py-2 bg-coral/[0.12] text-[#b91c1c] border border-coral/30 rounded-lg text-[13px] font-medium cursor-pointer font-[inherit] hover:bg-coral/[0.18] transition-colors">
-                                  View screenshot
-                                </button>
-                              </div>
-                            )}
-                            <p className="mb-1.5 text-ink">{rule.description}</p>
-                            <p className="mb-0 text-body">{rule.help}</p>
-
-                            <RecommendedFixCard
-                              rule={rule}
-                              wcagMeta={wcagMeta}
-                              copied={copied}
-                              copyText={copyText}
-                              violationKey={key}
-                              pageUrl={displayResult.url}
-                            />
-
-                            <div className="mt-1">
-                              <strong className="block mb-2 text-[13px] text-ink">
-                                Affected elements ({rule.nodes?.length ?? 0})
-                              </strong>
-                              {(rule.nodes || []).slice(0, 20).map((node, idx) => (
-                                <div key={idx} className="mb-3 p-2.5 bg-ivory rounded-lg">
-                                  <div className="flex items-start justify-between gap-2 mb-1">
-                                    <code className="block text-xs break-all text-body">
-                                      {(node.target && (Array.isArray(node.target) ? node.target.flat().join(' ') : node.target)) || '—'}
-                                    </code>
-                                    <button type="button" onClick={() => copyText(`node-${key}-${idx}`, node.html || '')}
-                                      className={`${copyBtnBase} px-1.5 py-0.5 text-[10px] ${copied[`node-${key}-${idx}`] ? copyBtnDone : copyBtnIdle}`}>
-                                      {copied[`node-${key}-${idx}`] ? '✓' : 'Copy'}
-                                    </button>
-                                  </div>
-                                  {getNodeSummary(node) && (
-                                    <p className="mb-1.5 text-[12.2px] text-body">{getNodeSummary(node)}</p>
-                                  )}
-                                  <pre className="m-0 text-[11px] whitespace-pre-wrap break-all max-h-[120px] overflow-auto text-body">
-                                    {node.html || '—'}
-                                  </pre>
-                                </div>
-                              ))}
-                              {(rule.nodes?.length ?? 0) > 20 && (
-                                <p className="mt-2 text-[13px] text-gray-400">
-                                  … and {(rule.nodes?.length ?? 0) - 20} more
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </section>
-
-            {/* Needs review (collapsible) — axe's "incomplete" results: not a
-                confirmed violation, but axe couldn't automatically tell pass
-                from fail (e.g. a contrast check it can't resolve), so a human
-                needs to look. Previously only shown as a bare count above. */}
-            {incomplete.length > 0 && (
-              <section className="bg-white rounded-xl p-4" aria-label="Needs manual review">
-                <button type="button" onClick={() => setShowIncomplete((p) => !p)} aria-expanded={showIncomplete}
-                  className="w-full py-2.5 border-none bg-transparent text-[15px] font-semibold text-ink cursor-pointer text-left hover:text-teal transition-colors font-[inherit] flex items-center gap-1.5">
-                  <span className="flex-shrink-0">{showIncomplete ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span>
-                  Needs manual review ({incomplete.length})
-                </button>
-                {showIncomplete && <IncompleteList incomplete={incomplete} />}
-              </section>
-            )}
-
-            {/* Passes (collapsible) */}
-            <section className="bg-white rounded-xl p-4"aria-label="Passed rules">
-              <button type="button" onClick={() => setShowPasses((p) => !p)} aria-expanded={showPasses}
-                className="w-full py-2.5 border-none bg-transparent text-[15px] font-semibold text-ink cursor-pointer text-left hover:text-teal transition-colors font-[inherit] flex items-center gap-1.5">
-                <span className="flex-shrink-0">{showPasses ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span>
-                Passed rules ({passes.length})
-              </button>
-              {showPasses && (
-                <ul className="list-none mt-3 m-0 p-0 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
-                  {passes.map((rule) => (
-                    <li key={rule.id || JSON.stringify(rule)}
-                      className="flex justify-between px-2.5 py-1.5 bg-ivory rounded-lg text-[13px]">
-                      <span className="font-mono text-ink">{rule.id}</span>
-                      <span className="text-gray-400">{rule.nodes?.length ?? 0} nodes</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </>
-        )}
-
-        {/* Screenshot modal */}
         {modalContent && (
-          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6"
-            role="dialog" aria-modal="true" aria-label={modalContent.title}
-            onClick={() => setScreenshotModal(null)}>
-            <div className="absolute inset-0 bg-slate-900/60" />
-            <div className="relative bg-white rounded-xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] max-w-[90vw] max-h-[90vh] flex flex-col overflow-hidden"
-              onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 flex-shrink-0">
-                <h3 className="m-0 text-base font-semibold text-ink">{modalContent.title}</h3>
-                <button type="button" onClick={() => setScreenshotModal(null)} aria-label="Close"
-                  className="w-9 h-9 p-0 border-none bg-transparent text-2xl leading-none text-body cursor-pointer rounded-lg hover:bg-black/[0.08] hover:text-ink transition-colors">
-                  ×
-                </button>
-              </div>
-              <div className="flex-1 overflow-auto px-4 pb-4 pt-3 flex justify-center items-start min-h-0">
-                <img src={modalContent.src} alt={modalContent.title}
-                  className="w-full h-auto max-w-full block rounded-lg object-contain" />
-              </div>
-            </div>
-          </div>
+          <ScreenshotModal src={modalContent.src} title={modalContent.title} onClose={() => setScreenshotModal(null)} />
         )}
       </div>
-    </main>
+    </div>
   )
 }

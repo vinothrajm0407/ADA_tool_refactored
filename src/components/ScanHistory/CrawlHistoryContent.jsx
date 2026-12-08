@@ -1,5 +1,6 @@
 import { apiFetch } from '../../utils/api';
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Globe, ChevronLeft, ChevronRight, Search, RefreshCw,
   TrendingUp, TrendingDown, Minus, BarChart2, X, GitCompareArrows,
@@ -13,7 +14,6 @@ import { useApp } from '../../context/AppContext';
 import { formatDateTime, formatShortDate, formatDuration } from '../../utils/format';
 import GlowInput from '../ui/GlowInput';
 import { StatusBadge } from '../ui/StatusBadge';
-import MetricCard from '../ui/MetricCard';
 import { NoResultsInRange } from './ScanHistoryView';
 import { ReportActions } from './ReportActions';
 
@@ -25,11 +25,11 @@ const PAGE_SIZE = 25;
 function ScorePill({ value }) {
   if (value == null) return <span className="text-body text-xs">—</span>;
   const cls =
-    value >= 80
-      ?'bg-sage/15 text-sage-700'
-      : value >= 60
-      ?'bg-amber/15 text-amber-700'
-      :'bg-coral/15 text-coral-700';
+    value >= 70
+      ? 'bg-sage/15 text-sage-700'
+      : value >= 50
+      ? 'bg-amber/15 text-amber-800'
+      : 'bg-coral/15 text-coral-700';
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${cls}`}>
       {value}
@@ -43,8 +43,8 @@ function ViolationPill({ value }) {
     value === 0
       ?'bg-sage/15 text-sage-700'
       : value <= 20
-      ?'bg-amber/15 text-amber-700'
-      :'bg-coral/15 text-coral-700';
+      ? 'bg-amber/15 text-amber-800'
+      : 'bg-coral/15 text-coral-700';
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${cls}`}>
       {value}
@@ -53,11 +53,11 @@ function ViolationPill({ value }) {
 }
 
 function DeltaBadge({ delta, invertGood = false }) {
-  if (delta == null || delta === 0) return <Minus size={12} className="text-gray-400" />;
+  if (delta == null || delta === 0) return <Minus size={12} className="text-gray-500" />;
   const positive = delta > 0;
   const isGood = invertGood ? !positive : positive;
   return (
-    <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${isGood ? 'text-sage' : 'text-coral'}`}>
+    <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${isGood ? 'text-sage' : 'text-coral-700'}`}>
       {isGood ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
       {positive ? '+' : ''}{delta}
     </span>
@@ -75,24 +75,47 @@ function normaliseStatus(s) {
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
-function ScoreTimelineChart({ data, urlLabel }) {
+const SCORE_TILE = (v) => v == null ? 'bg-gray-100 text-body' : v >= 70 ? 'bg-sage/10 text-sage-700' : v >= 50 ? 'bg-amber/10 text-amber-800' : 'bg-coral/10 text-coral-700';
+
+function KpiTile({ icon: Icon, tone, value, label }) {
+  return (
+    <div className="card h-14 px-3 flex items-center gap-3 hover:-translate-y-0.5 hover:shadow-soft hover:border-gray-300 transition-[transform,box-shadow,border-color] duration-200 ease-out">
+      <span className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${tone}`}>
+        <Icon size={16} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="font-heading text-xl font-bold text-ink leading-none tabular-nums m-0">{value}</p>
+        <p className="text-xs text-body mt-1 mb-0 truncate">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+function ScoreTimelineChart({ data, urlLabel, urls, onUrlChange }) {
   if (data.length < 2) return null;
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-5">
-      <div className="mb-4 flex items-start justify-between gap-2">
-        <div>
-          <p className="font-heading font-semibold text-sm text-ink">
-            Accessibility Health Trend
-          </p>
-          <p className="text-xs text-body mt-0.5 truncate max-w-xs"title={urlLabel}>
-            {urlLabel}
-          </p>
-        </div>
-        <span className="text-[10px] text-body flex-shrink-0 mt-1">
+    <div className="bg-white rounded-xl border border-gray-100 px-4 py-3">
+      <div className="mb-2 flex items-center gap-2 min-w-0">
+        <p className="font-heading font-semibold text-sm text-ink m-0 flex-shrink-0">
+          Accessibility Health Trend
+        </p>
+        {urls && urls.length > 1 ? (
+          <select
+            aria-label="Timeline for"
+            className="min-w-0 max-w-[260px] text-xs bg-white border border-gray-200 rounded-md px-1.5 py-0.5 text-body focus:outline-none focus:ring-1 focus:ring-teal"
+            value={urlLabel}
+            onChange={e => onUrlChange(e.target.value)}
+          >
+            {urls.map(url => <option key={url} value={url}>{url}</option>)}
+          </select>
+        ) : (
+          <span className="text-xs text-body truncate min-w-0" title={urlLabel}>{urlLabel}</span>
+        )}
+        <span className="text-[11px] text-body flex-shrink-0 ml-auto">
           {data.length} run{data.length !== 1 ? 's' : ''}
         </span>
       </div>
-      <div className="h-48">
+      <div className="h-[170px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" vertical={false} />
@@ -125,7 +148,7 @@ function ScoreTimelineChart({ data, urlLabel }) {
 function ComparePanel({ data, loading, error, onClose }) {
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl border border-gray-100 p-6 animate-pulse space-y-4">
+      <div className="bg-white rounded-xl border border-gray-100 p-5 animate-pulse space-y-4">
         <div className="h-4 bg-gray-100 rounded w-48"/>
         <div className="grid grid-cols-2 gap-4">
           {[0,1,2,3].map(i => <div key={i} className="h-16 bg-gray-100 rounded-xl"/>)}
@@ -135,7 +158,7 @@ function ComparePanel({ data, loading, error, onClose }) {
   }
   if (error) {
     return (
-      <div className="bg-white rounded-2xl border border-coral/20 p-4 text-sm text-coral">
+      <div className="bg-white rounded-xl border border-coral/20 p-4 text-sm text-coral-700" role="alert">
         Comparison error: {error}
       </div>
     );
@@ -147,7 +170,7 @@ function ComparePanel({ data, loading, error, onClose }) {
   function CompareMetric({ label, valueA, valueB, delta, invertGood = false }) {
     return (
       <div className="space-y-1">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-body">{label}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-body">{label}</p>
         <div className="flex items-center gap-3">
           <span className="font-heading font-bold text-lg text-ink">{valueA ??'—'}</span>
           <span className="text-body text-sm">→</span>
@@ -159,9 +182,9 @@ function ComparePanel({ data, loading, error, onClose }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+      <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <GitCompareArrows size={16} className="text-teal flex-shrink-0" />
           <p className="font-heading font-semibold text-sm text-ink">Crawl Comparison</p>
@@ -170,12 +193,12 @@ function ComparePanel({ data, loading, error, onClose }) {
           <span>A: {formatShortDate(crawl_a.created_at)}</span>
           <span>B: {formatShortDate(crawl_b.created_at)}</span>
         </div>
-        <button onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100 transition-colors">
+        <button type="button" onClick={onClose} aria-label="Close comparison" className="p-1 rounded-lg hover:bg-gray-100 transition-colors">
           <X size={15} className="text-body"/>
         </button>
       </div>
 
-      <div className="p-5 space-y-5">
+      <div className="p-4 space-y-4">
         {/* Core metrics */}
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
           <CompareMetric
@@ -202,10 +225,10 @@ function ComparePanel({ data, loading, error, onClose }) {
         {/* Page summary pills */}
         <div className="flex flex-wrap gap-2">
           {[
-            { label: `${summary.pages_improved} improved`, cls: 'bg-sage/10 text-sage' },
-            { label: `${summary.pages_regressed} regressed`, cls: 'bg-coral/10 text-coral' },
+            { label: `${summary.pages_improved} improved`, cls: 'bg-sage/10 text-sage-700' },
+            { label: `${summary.pages_regressed} regressed`, cls: 'bg-coral/10 text-coral-700' },
             { label:`${summary.pages_unchanged} unchanged`, cls:'bg-gray-100 text-body'},
-            summary.pages_only_in_b > 0 && { label: `${summary.pages_only_in_b} new in B`, cls: 'bg-teal/10 text-teal' },
+            summary.pages_only_in_b > 0 && { label: `${summary.pages_only_in_b} new in B`, cls: 'bg-teal/10 text-teal-800' },
           ].filter(Boolean).map(({ label, cls }) => (
             <span key={label} className={`text-xs font-semibold px-3 py-1 rounded-full ${cls}`}>{label}</span>
           ))}
@@ -258,7 +281,7 @@ function ComparePanel({ data, loading, error, onClose }) {
 // ---------------------------------------------------------------------------
 // Crawls tab content (embedded in Scan History)
 // ---------------------------------------------------------------------------
-export function CrawlHistoryContent() {
+export function CrawlHistoryContent({ controlsSlot }) {
   const { navigate, setCrawlId } = useApp();
 
   const [items, setItems] = useState([]);
@@ -292,10 +315,10 @@ export function CrawlHistoryContent() {
           setAvailable(data.available !== false);
           setMessage(data.message || '');
         } else {
-          setError(data.error || 'Failed to load crawl history');
+          setError(data.error || "Couldn't load your crawl history. Try again in a moment.");
         }
       })
-      .catch((err) => { if (!cancelled) setError(err.message || 'Network error'); })
+      .catch((err) => { if (!cancelled) setError(err.message || "Can't reach the server. Check your connection and try again."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
@@ -418,7 +441,7 @@ export function CrawlHistoryContent() {
       if (json.ok) setCompareData(json);
       else setCompareError(json.error || 'Comparison failed');
     } catch (ex) {
-      setCompareError(ex.message || 'Network error');
+      setCompareError(ex.message || "Can't reach the server. Check your connection and try again.");
     }
     setCompareLoading(false);
   }
@@ -437,67 +460,18 @@ export function CrawlHistoryContent() {
 
         {/* ── Task 6: Crawl Trend Dashboard ──────────────────────────────── */}
         {showAnalytics && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-body"/>
-              <p className="font-heading font-semibold text-sm uppercase tracking-wider text-body leading-none">
-                Site Analytics
-              </p>
-            </div>
-
-            {/* KPIs */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <MetricCard
-                title="Current Site Score"
-                value={latestCompleted?.site_score ?? '—'}
-                icon={BarChart2}
-                color={
-                  latestCompleted?.site_score >= 80
-                    ? 'sage'
-                    : latestCompleted?.site_score >= 60
-                    ? 'amber'
-                    : 'coral'
-                }
-              />
-              <MetricCard
-                title="Avg Pass Rate"
-                value={latestCompleted?.avg_pass_rate != null ? `${latestCompleted.avg_pass_rate}%` : '—'}
-                icon={CheckCircle}
-                color="sage"
-              />
-              <MetricCard
-                title="Total Violations"
-                value={latestCompleted?.total_violations ?? '—'}
-                icon={AlertTriangle}
-                color="coral"
-              />
-              <MetricCard
-                title="Crawl Runs"
-                value={items.length}
-                icon={Globe}
-                color="teal"
-              />
+          <div className="space-y-3">
+            <h2 className="sr-only">Site analytics</h2>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <KpiTile icon={BarChart2} tone={SCORE_TILE(latestCompleted?.site_score)} value={latestCompleted?.site_score ?? '—'} label="Current Site Score" />
+              <KpiTile icon={CheckCircle} tone="bg-sage/10 text-sage-700" value={latestCompleted?.avg_pass_rate != null ? `${latestCompleted.avg_pass_rate}%` : '—'} label="Avg Pass Rate" />
+              <KpiTile icon={AlertTriangle} tone="bg-coral/10 text-coral-700" value={latestCompleted?.total_violations ?? '—'} label="Total Violations" />
+              <KpiTile icon={Globe} tone="bg-iris-100 text-iris-700" value={items.length} label="Crawl Runs" />
             </div>
 
             {/* Task 2: Score Timeline */}
             {eligibleUrls.length > 0 && (
-              <div className="space-y-2">
-                {eligibleUrls.length > 1 && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-body">Timeline for:</span>
-                    <select
-                      className="text-xs bg-white border border-gray-200 rounded-lg px-2 py-1 text-ink focus:outline-none focus:ring-1 focus:ring-teal"
-                      value={analyticsUrl || ''}
-                      onChange={e => setAnalyticsUrl(e.target.value)}
-                    >
-                      {eligibleUrls.map(url => (
-                        <option key={url} value={url}>{url}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <ScoreTimelineChart data={timelineData} urlLabel={analyticsUrl || ''} />
-              </div>
+              <ScoreTimelineChart data={timelineData} urlLabel={analyticsUrl || ''} urls={eligibleUrls} onUrlChange={setAnalyticsUrl} />
             )}
           </div>
         )}
@@ -506,81 +480,88 @@ export function CrawlHistoryContent() {
         {!loading && !error && message && (
           <p className={
             available
-              ?'text-[0.95rem] text-body'
-              :'text-[0.95rem] text-ink bg-teal/10 px-4 py-3 rounded-xl border border-teal'
+              ? 'text-sm text-body'
+              : 'alert-info'
           } role={available ? undefined : 'status'}>
             {message}
           </p>
         )}
 
         {loading && (
-          <div className="space-y-3">
+          <div className="space-y-3" role="status" aria-label="Loading crawl history">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-14 bg-gray-200 rounded-xl animate-pulse"/>
+              <div key={i} className="h-14 bg-gray-100 rounded-xl animate-pulse"/>
             ))}
           </div>
         )}
 
         {error && (
-          <p className="text-[0.95rem] text-ink bg-coral/10 px-4 py-3 rounded-xl border border-coral/30"role="alert">
+          <p className="alert-danger" role="alert">
             {error}
           </p>
         )}
 
         {!loading && !error && items.length === 0 && available && (
-          <div className="mt-16 flex flex-col items-center text-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-teal/10 flex items-center justify-center">
-              <Globe className="w-8 h-8 text-teal" />
+          <div className="card p-8 text-center">
+            <div className="w-12 h-12 rounded-xl bg-teal/10 flex items-center justify-center mx-auto mb-4">
+              <Globe size={22} className="text-teal" />
             </div>
-            <p className="font-heading font-bold text-xl text-ink">No crawls yet</p>
-            <p className="text-sm text-body max-w-xs leading-relaxed">
-              Start a site crawl from New Scan and results will appear here.
+            <h2 className="font-heading font-semibold text-lg text-ink m-0">No crawls yet</h2>
+            <p className="text-sm text-body mt-1 mb-5 max-w-sm mx-auto">
+              A site crawl audits every page it can reach from one starting URL. Start one from Run Audit and it shows up here.
             </p>
-            <button className="btn-primary mt-2" onClick={() => navigate('new-scan')}>
-              Start First Crawl
+            <button type="button" className="btn-primary" onClick={() => navigate('new-scan')}>
+              Start your first crawl
             </button>
           </div>
         )}
 
         {showTable && (
           <>
-            {/* Search + compare controls */}
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="flex-1 max-w-sm">
-                <GlowInput
-                  icon={Search}
-                  type="search"
-                  placeholder="Search by URL or status…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
-              {/* Task 4: Compare controls */}
-              {selectedForCompare.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-body">
-                    {selectedForCompare.length} of 2 selected
-                  </span>
-                  {compareReady && (
-                    <button
-                      onClick={handleCompare}
-                      disabled={compareLoading}
-                      className="btn-primary text-xs flex items-center gap-1.5 py-1.5"
-                    >
-                      <GitCompareArrows size={13} />
-                      {compareLoading ? 'Comparing…' : 'Compare'}
-                    </button>
-                  )}
-                  <button
-                    onClick={clearCompare}
-                    className="p-1.5 rounded-lg text-body hover:text-coral hover:bg-coral/10 transition-colors"
-                  >
-                    <X size={14} />
-                  </button>
+            {/* Search + compare controls (rendered in the page's sticky header) */}
+            {controlsSlot && createPortal(
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex-1 max-w-sm">
+                  <GlowInput
+                    icon={Search}
+                    type="search"
+                    aria-label="Search crawls by URL or status"
+                    placeholder="Search by URL or status…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
                 </div>
-              )}
-            </div>
+
+                {/* Task 4: Compare controls */}
+                {selectedForCompare.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-body">
+                      {selectedForCompare.length} of 2 selected
+                    </span>
+                    {compareReady && (
+                      <button
+                        type="button"
+                        onClick={handleCompare}
+                        disabled={compareLoading}
+                        className="btn-primary text-xs flex items-center gap-1.5 py-1.5"
+                      >
+                        <GitCompareArrows size={13} />
+                        {compareLoading ? 'Comparing…' : 'Compare'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={clearCompare}
+                      aria-label="Clear comparison selection"
+                      className="p-1.5 rounded-lg text-body hover:text-coral-700 hover:bg-coral/10 transition-colors"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>,
+              controlsSlot
+            )}
 
             {filtered.length === 0 && (
               <NoResultsInRange
@@ -606,10 +587,10 @@ export function CrawlHistoryContent() {
                     <table className="table-base">
                       <thead>
                         <tr>
-                          <th scope="col" className="w-8" />
+                          <th scope="col" className="w-8"><span className="sr-only">Compare</span></th>
                           {['Site URL', 'Date', 'Pages', 'Violations', 'Avg Pass Rate', 'Site Score', 'Duration', 'Status', 'Report', ''].map((h) => (
                             <th key={h} scope="col" className="whitespace-nowrap">
-                              {h}
+                              {h || <span className="sr-only">Actions</span>}
                             </th>
                           ))}
                         </tr>
@@ -627,18 +608,31 @@ export function CrawlHistoryContent() {
                             >
                               {/* Compare checkbox — Task 4 */}
                               <td onClick={(e) => toggleCompare(e, item.crawl_id)}>
-                                {isSelected
-                                  ? <CheckSquare size={15} className="text-teal" />
-                                  : <Square size={15} className="text-gray-300 hover:text-teal transition-colors"/>
-                                }
+                                <button
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  aria-label={`Select ${item.root_url || item.crawl_id} to compare`}
+                                  onClick={(e) => toggleCompare(e, item.crawl_id)}
+                                  className="flex items-center bg-transparent border-0 p-0 cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
+                                >
+                                  {isSelected
+                                    ? <CheckSquare size={15} className="text-teal" />
+                                    : <Square size={15} className="text-gray-400 hover:text-teal transition-colors"/>
+                                  }
+                                </button>
                               </td>
 
                               {/* Site URL */}
                               <td className="max-w-[200px]">
-                                <span className="block truncate text-teal text-sm font-medium" title={item.root_url}>
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); openCrawl(item); }}
+                                  title={item.root_url}
+                                  className="block max-w-full min-h-[24px] truncate text-left text-teal text-sm font-medium bg-transparent border-0 p-0 cursor-pointer hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 rounded"
+                                >
                                   {item.root_url || '—'}
-                                </span>
-                                <span className="block text-[10px] font-mono text-body truncate mt-0.5">
+                                </button>
+                                <span className="block text-[11px] font-mono text-body truncate mt-0.5">
                                   {item.crawl_id}
                                 </span>
                               </td>
@@ -654,7 +648,7 @@ export function CrawlHistoryContent() {
                                   {item.total_scanned ?? 0}
                                 </span>
                                 {(item.total_failed ?? 0) > 0 && (
-                                  <span className="text-coral text-xs ml-1">+{item.total_failed}✗</span>
+                                  <span className="text-coral-700 text-xs ml-1">+{item.total_failed}✗</span>
                                 )}
                               </td>
 
@@ -694,6 +688,7 @@ export function CrawlHistoryContent() {
                               {/* Re-crawl */}
                               <td className="whitespace-nowrap">
                                 <button
+                                  type="button"
                                   title="Re-crawl this site"
                                   aria-label={`Re-crawl ${item.root_url}`}
                                   onClick={(e) => handleReCrawl(e, item)}
@@ -716,7 +711,7 @@ export function CrawlHistoryContent() {
 
                 {/* Hint when no item selected */}
                 {selectedForCompare.length === 0 && items.length >= 2 && (
-                  <p className="text-[11px] text-body text-center">
+                  <p className="text-xs text-body text-center">
                     Select two crawls using the checkboxes to compare them side by side.
                   </p>
                 )}

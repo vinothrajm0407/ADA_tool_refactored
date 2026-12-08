@@ -1,6 +1,6 @@
 import { apiFetch } from '../utils/api';
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Globe, Network, FileCode, Plus, X, Loader2, GitCompare, Check, BarChart3, Pencil, ArrowRight, ShieldCheck, Clock, Wrench, Lock, Upload, AlertTriangle, SlidersHorizontal } from 'lucide-react';
+import { Globe, Network, FileCode, Plus, X, Loader2, GitCompare, Check, BarChart3, Pencil, ArrowRight, ShieldCheck, Clock, Wrench, Lock, Upload, AlertTriangle, SlidersHorizontal, Lightbulb } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import './NewScanPage.css';
 import SingleScanForm from '../components/newscan/SingleScanForm';
@@ -36,40 +36,79 @@ const HOW_IT_WORKS = [
 
 const STANDARDS = ['WCAG 2.0 A/AA', 'WCAG 2.1 A/AA', 'WCAG 2.2 AA', 'ARIA', 'Color contrast', 'Forms & labels', 'Keyboard access'];
 
-function ScanOptionCards({ activeId, onSelect }) {
+const HINT_KEY = 'accesszen.hint.run-audit-types';
+
+// Dismissible tip; remembered per browser (best effort — private windows just show it again).
+function Hint({ children }) {
+  const [hidden, setHidden] = useState(() => {
+    try { return localStorage.getItem(HINT_KEY) === '1'; } catch { return false; }
+  });
+  if (hidden) return null;
   return (
-    <div role="tablist" aria-label="Audit type" className="grid sm:grid-cols-3 gap-3">
+    <div role="note" className="flex items-start gap-2 rounded-lg border border-solid border-iris-200 bg-iris-50 px-3 py-2 text-sm text-iris-800">
+      <Lightbulb size={14} className="mt-0.5 flex-shrink-0 text-iris-600" aria-hidden="true" />
+      <p className="m-0 flex-1 min-w-0">{children}</p>
+      <button
+        type="button"
+        onClick={() => { setHidden(true); try { localStorage.setItem(HINT_KEY, '1'); } catch { /* ignore */ } }}
+        className="flex-shrink-0 rounded p-0.5 text-iris-800/70 hover:bg-iris-100 hover:text-iris-800 transition-colors"
+        aria-label="Dismiss tip"
+      >
+        <X size={13} />
+      </button>
+    </div>
+  );
+}
+
+function ScanOptionCards({ activeId, onSelect }) {
+  const enabled = TABS.filter(t => !t.disabled);
+  // Radio-group arrow keys: move selection and focus together.
+  const onKeyDown = (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const i = enabled.findIndex(t => t.id === activeId);
+    const next = enabled[(i + step + enabled.length) % enabled.length];
+    onSelect(next.id);
+    document.getElementById(`audit-type-${next.id}`)?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label="Audit type" onKeyDown={onKeyDown} className="grid sm:grid-cols-3 gap-2 [&>*]:min-w-0">
       {TABS.map(({ id, label, description, icon: Icon, disabled }) => {
         const isActive = activeId === id;
         return (
           <button
             key={id}
+            id={`audit-type-${id}`}
             type="button"
-            role="tab"
-            aria-selected={isActive}
+            role="radio"
+            aria-checked={isActive}
             aria-disabled={disabled || undefined}
             disabled={disabled}
+            tabIndex={isActive ? 0 : -1}
             onClick={() => !disabled && onSelect(id)}
             className={[
-              'relative text-left rounded-xl p-4 border border-solid transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal/40',
+              'relative flex items-center gap-3 text-left rounded-xl px-3 py-2.5 border border-solid transition-[border-color,background-color,box-shadow] duration-200 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40',
               disabled
                 ? 'border-gray-200 bg-gray-50 cursor-not-allowed opacity-60'
                 : isActive
-                  ? 'border-teal bg-teal/5 ring-1 ring-teal shadow-soft'
-                  : 'border-gray-200 bg-white hover:border-teal/50 hover:shadow-soft',
+                  ? 'border-teal bg-teal/5 ring-1 ring-teal'
+                  : 'border-gray-200 bg-white hover:border-teal/50',
             ].join(' ')}
           >
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${isActive ? 'bg-teal text-white' : 'bg-teal/10 text-teal'}`}>
-              <Icon size={19} />
-            </div>
-            <p className="font-heading font-semibold text-sm text-ink mt-0 mb-1">{label}</p>
-            <p className="text-xs text-body mt-0 mb-0 leading-relaxed">{description}</p>
+            <span className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${isActive ? 'bg-teal text-white' : 'bg-teal/10 text-teal'}`}>
+              <Icon size={16} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-heading font-semibold text-sm text-ink">{label}</span>
+              <span className="block text-xs text-body truncate" title={description}>{description}</span>
+            </span>
             {disabled ? (
-              <span className="absolute top-3 right-3 text-[10px] font-semibold text-body bg-gray-200/70 px-2 py-0.5 rounded-full">
+              <span className="flex-shrink-0 text-[11px] font-semibold text-body bg-gray-200/70 px-2 py-0.5 rounded-full">
                 Coming soon
               </span>
             ) : isActive ? (
-              <span aria-hidden="true" className="absolute top-3 right-3 w-5 h-5 bg-teal rounded-full flex items-center justify-center">
+              <span aria-hidden="true" className="flex-shrink-0 w-5 h-5 bg-teal rounded-full flex items-center justify-center">
                 <Check size={12} className="text-white" strokeWidth={3} />
               </span>
             ) : null}
@@ -80,41 +119,38 @@ function ScanOptionCards({ activeId, onSelect }) {
   );
 }
 
-function Sidebar() {
+function HowItWorks() {
   return (
-    <aside className="w-full lg:w-80 flex-shrink-0 space-y-4">
-      <div className="card p-6">
-        <h2 className="font-heading font-semibold text-sm text-ink mt-0 mb-5">How it works</h2>
-        <ol className="relative space-y-6">
-          <span aria-hidden="true" className="absolute left-[15px] top-4 bottom-4 w-px bg-gray-200" />
+    <div className="space-y-2">
+      <div className="card px-4 py-3">
+        <h2 className="font-heading font-semibold text-sm text-ink mt-0 mb-2">How it works</h2>
+        <ol className="grid sm:grid-cols-3 gap-3 list-none p-0 m-0">
           {HOW_IT_WORKS.map((step, i) => {
             const Icon = step.icon;
             return (
-              <li key={step.title} className="relative flex gap-4">
-                <span className="relative z-10 flex-shrink-0 w-8 h-8 rounded-full bg-teal text-white flex items-center justify-center shadow-sm">
-                  <Icon size={14} />
+              <li key={step.title} className="flex gap-2.5 min-w-0">
+                <span className="flex-shrink-0 w-7 h-7 rounded-full bg-teal/10 text-teal flex items-center justify-center">
+                  <Icon size={13} />
                 </span>
-                <div className="min-w-0 pt-0.5">
-                  <p className="text-sm font-semibold text-ink m-0">{i + 1}. {step.title}</p>
-                  <p className="text-xs text-body mt-0.5 mb-0 leading-relaxed">{step.body}</p>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-ink m-0">{i + 1}. {step.title}</p>
+                  <p className="text-xs text-body mt-0.5 mb-0">{step.body}</p>
                 </div>
               </li>
             );
           })}
         </ol>
       </div>
-      <div className="card p-6">
-        <h2 className="font-heading font-semibold text-sm text-ink mt-0 mb-3">What we check</h2>
-        <div className="flex flex-wrap gap-2">
-          {STANDARDS.map(s => (
-            <span key={s} className="text-xs font-medium text-teal-800 bg-teal/10 rounded-full px-3 py-1">{s}</span>
-          ))}
-        </div>
-        <p className="text-xs text-body mt-4 mb-0 leading-relaxed">
-          Powered by axe-core, the same engine as axe DevTools, so results match what your team sees in the browser.
-        </p>
+      <div
+        className="flex flex-wrap items-center gap-1.5"
+        title="Powered by axe-core, the same engine as axe DevTools, so results match what your team sees in the browser."
+      >
+        <span className="text-xs font-semibold text-ink mr-1">What we check</span>
+        {STANDARDS.map(s => (
+          <span key={s} className="text-[11px] font-medium text-teal-800 bg-teal/10 rounded-full px-2 py-0.5">{s}</span>
+        ))}
       </div>
-    </aside>
+    </div>
   );
 }
 
@@ -158,83 +194,77 @@ function ScanTabStrip({ tabs, activeId, onSelect, onClose, onNew, onCompare, onR
   };
 
   return (
-    <div role="tablist" aria-label="Open scans" className="flex items-center gap-1 border-b border-gray-200 mb-0 overflow-x-auto">
+    <div role="group" aria-label="Open scans" className="flex items-center gap-1 border-b border-gray-200 mb-0 overflow-x-auto">
       {tabs.map(t => {
         const isActive = t.id === activeId;
         const label = t.name || (t.url ? sessionLabel(t.url) : 'New scan');
         const isEditing = editingId === t.id;
+        const hasIssues = (t.violationsCount ?? t.result?.axeResult?.violations?.length ?? 0) > 0;
         return (
-          <button
+          <div
             key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            title={t.url}
-            onClick={() => onSelect(t.id)}
-            className={[
-              // The global `button { border: none }` reset (index.css) sets border-width
-              // to its initial value ("medium", ~3px) and relies on border-style:none to
-              // force it invisible — so border-solid alone would make ALL four sides
-              // visible at that default width, not just the bottom. Zero the other three
-              // explicitly rather than relying on utility source-order to break the tie.
-              'group relative flex items-center gap-2 px-4 py-3 text-base font-medium whitespace-nowrap transition-colors flex-shrink-0 border-t-0 border-l-0 border-r-0 border-b-2 border-solid -mb-px',
-              isActive
-                ? 'text-teal-800 font-semibold border-teal'
-                : 'text-gray-500 hover:text-ink border-transparent',
-            ].join(' ')}
+            className={`group relative flex items-center flex-shrink-0 border-0 border-b-2 border-solid -mb-px ${isActive ? 'border-teal' : 'border-transparent'}`}
           >
-            {t.phase === 'scanning' ? (
-              <Loader2 size={13} className="animate-spin text-teal flex-shrink-0" />
-            ) : (
-              <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
-                t.phase === 'failed' ? 'bg-coral' :
-                (t.violationsCount ?? t.result?.axeResult?.violations?.length ?? 0) > 0 ? 'bg-amber' : 'bg-sage'
-              }`} />
-            )}
-            {t.kind === 'crawl' && (
-              <Network size={12} className="text-gray-400 flex-shrink-0" aria-hidden="true" />
-            )}
             {isEditing ? (
-              <input
-                ref={editInputRef}
-                type="text"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                onClick={(e) => e.stopPropagation()}
-                onBlur={commitEdit}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
-                  if (e.key === 'Escape') { e.preventDefault(); setEditingId(null); }
-                }}
-                className="max-w-[180px] w-32 bg-teal/5 border border-teal/30 rounded px-1 -my-0.5 text-base font-medium text-ink focus:outline-none focus:ring-1 focus:ring-teal/40"
-              />
+              <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5">
+                <input
+                  ref={editInputRef}
+                  type="text"
+                  aria-label="Tab name"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onBlur={commitEdit}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+                    if (e.key === 'Escape') { e.preventDefault(); setEditingId(null); }
+                  }}
+                  className="max-w-[180px] w-32 bg-teal/5 border border-teal/30 rounded px-1 text-sm font-medium text-ink focus:outline-none focus:ring-1 focus:ring-teal/40"
+                />
+              </div>
             ) : (
-              <span className="max-w-[180px] truncate">{label}</span>
+              <button
+                type="button"
+                aria-current={isActive ? 'true' : undefined}
+                title={t.url}
+                onClick={() => onSelect(t.id)}
+                className={`flex items-center gap-2 pl-3 pr-1.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${isActive ? 'text-teal-800 font-semibold' : 'text-gray-500 hover:text-ink'}`}
+              >
+                {t.phase === 'scanning' ? (
+                  <Loader2 size={13} className="animate-spin text-teal flex-shrink-0" aria-label="Scanning" />
+                ) : (
+                  <span
+                    role="img"
+                    aria-label={t.phase === 'failed' ? 'Failed' : hasIssues ? 'Has issues' : 'No issues'}
+                    className={`w-2 h-2 rounded-full flex-shrink-0 ${t.phase === 'failed' ? 'bg-coral' : hasIssues ? 'bg-amber' : 'bg-sage'}`}
+                  />
+                )}
+                {t.kind === 'crawl' && (
+                  <Network size={12} className="text-gray-500 flex-shrink-0" aria-hidden="true" />
+                )}
+                <span className="max-w-[180px] truncate">{label}</span>
+              </button>
             )}
             {isActive && !isEditing && (
-              <span
-                role="button"
-                tabIndex={0}
+              <button
+                type="button"
                 onClick={(e) => startEditing(t, e)}
-                onKeyDown={(e) => { if (e.key === 'Enter') startEditing(t, e); }}
-                className="p-0.5 rounded-full text-gray-300 hover:text-teal hover:bg-teal/10 flex-shrink-0 transition-colors"
+                className="w-6 h-6 inline-flex items-center justify-center rounded-full text-gray-500 hover:text-teal hover:bg-teal/10 flex-shrink-0 transition-colors"
                 aria-label={`Rename ${label} tab`}
                 title="Rename"
               >
-                <Pencil size={13} />
-              </span>
+                <Pencil size={13} aria-hidden="true" />
+              </button>
             )}
-            <span
-              role="button"
-              tabIndex={0}
+            <button
+              type="button"
               onClick={(e) => { e.stopPropagation(); onClose(t.id); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onClose(t.id); } }}
-              className="ml-0.5 p-0.5 rounded-full text-gray-300 hover:text-coral hover:bg-coral/10 flex-shrink-0 transition-colors"
+              className="w-6 h-6 mr-1 inline-flex items-center justify-center rounded-full text-gray-500 hover:text-coral-700 hover:bg-coral/10 flex-shrink-0 transition-colors"
               aria-label={`Close ${label} tab`}
+              title="Close"
             >
-              <X size={14} />
-            </span>
-          </button>
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
         );
       })}
       <button
@@ -242,16 +272,16 @@ function ScanTabStrip({ tabs, activeId, onSelect, onClose, onNew, onCompare, onR
         onClick={onNew}
         aria-label="New scan tab"
         title="New scan"
-        className="flex items-center gap-1.5 px-4 py-2 my-2 rounded-full text-base font-medium text-teal bg-teal/10 hover:bg-teal/15 transition-colors flex-shrink-0"
+        className="flex items-center gap-1.5 px-3 h-7 my-1 rounded-full text-sm font-medium text-teal bg-teal/10 hover:bg-teal/15 transition-colors flex-shrink-0"
       >
-        <Plus size={16} /> New scan
+        <Plus size={14} /> New scan
       </button>
       <div className="flex-1" />
       {compareEnabled && (
         <button
           type="button"
           onClick={onCompare}
-          className="flex items-center gap-1.5 px-4 py-2 my-2 rounded-full border border-gray-200 text-base font-medium text-body hover:text-ink hover:border-teal/40 hover:bg-teal/5 transition-colors flex-shrink-0"
+          className="flex items-center gap-1.5 px-3 h-7 my-1 rounded-full border border-gray-200 text-sm font-medium text-body hover:text-ink hover:border-teal/40 hover:bg-teal/5 transition-colors flex-shrink-0"
         >
           <GitCompare size={15} /> Compare Scans
         </button>
@@ -418,76 +448,86 @@ export default function NewScanPage() {
   const passes     = result?.axeResult?.passes      ?? [];
   const scanRan    = passes.length > 0 || violations.length > 0 || incomplete.length > 0;
 
+  // The upload view is a full page of its own (header, h1, actions).
+  if (showUploadView) return <ADAResultsView onClearResult={() => setShowUploadView(false)} />;
+
   return (
     <div className="flex-1 overflow-auto bg-ivory">
-      <div className="px-8 py-8 lg:px-12">
+      <div className="px-5 pb-5">
 
-        {combinedTabs.length > 0 && !showUploadView && (
-          <div className="mb-6">
-            <ScanTabStrip
-              tabs={combinedTabs}
-              activeId={focusedTab?.id ?? null}
-              onSelect={(id) => selectTab(combinedTabs.find(t => t.id === id))}
-              onClose={(id) => closeTab(combinedTabs.find(t => t.id === id))}
-              onNew={startNewTab}
-              onCompare={openCompare}
-              onRename={(id, name) => {
-                const t = combinedTabs.find(x => x.id === id);
-                if (!t) return;
-                if (t.kind === 'single') updateScanSession(id, { name });
-                else updateCrawlSession(id, { name });
-              }}
-              compareEnabled={doneSessions.length >= 2}
-            />
-          </div>
-        )}
+        <div className="sticky top-0 z-20 -mx-5 mb-3 px-5 pt-5 pb-3 bg-ivory/95 backdrop-blur">
+          {combinedTabs.length > 0 && (
+            <div className="mb-2">
+              <ScanTabStrip
+                tabs={combinedTabs}
+                activeId={focusedTab?.id ?? null}
+                onSelect={(id) => selectTab(combinedTabs.find(t => t.id === id))}
+                onClose={(id) => closeTab(combinedTabs.find(t => t.id === id))}
+                onNew={startNewTab}
+                onCompare={openCompare}
+                onRename={(id, name) => {
+                  const t = combinedTabs.find(x => x.id === id);
+                  if (!t) return;
+                  if (t.kind === 'single') updateScanSession(id, { name });
+                  else updateCrawlSession(id, { name });
+                }}
+                compareEnabled={doneSessions.length >= 2}
+              />
+            </div>
+          )}
 
-        {(focusedTab || showCompare || showUploadView) && (
-          <div className="mb-8">
-            <h1 className="font-heading font-bold text-3xl text-ink mb-2 leading-[1.2]">Accessibility audit</h1>
-            <p className="text-base text-body leading-[1.5] max-w-2xl">
-              Review your results below, or start a new audit from the tab bar.
-            </p>
-          </div>
-        )}
-
-        {!focusedTab && !showCompare && !showUploadView && (
-          <section aria-label="Start an audit" className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-teal text-white p-8 lg:p-10 mb-6 shadow-glow max-w-6xl">
-            <div aria-hidden="true" className="absolute -top-24 -right-16 w-80 h-80 rounded-full bg-white/10 blur-3xl" />
-            <div aria-hidden="true" className="absolute -bottom-28 -left-10 w-72 h-72 rounded-full bg-teal-300/20 blur-3xl" />
-            <div className="relative">
-              <h1 className="font-heading font-bold text-3xl lg:text-4xl leading-[1.15] max-w-2xl !text-white m-0">
-                Find and fix accessibility issues in minutes
-              </h1>
-              <p className="text-base text-white/80 mt-3 mb-0 max-w-2xl leading-relaxed">
-                Enter a website address. We&apos;ll check it against WCAG and show you exactly what to fix.
+          {(focusedTab || showCompare) ? (
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h1 className="font-heading font-bold text-2xl text-ink m-0">Accessibility audit</h1>
+              <p className="text-sm text-body m-0">Review your results below, or start a new audit from the tab bar.</p>
+            </div>
+          ) : (
+            <div>
+              <h1 className="font-heading font-bold text-2xl text-ink m-0">Run audit</h1>
+              <p className="text-sm text-body mt-1 mb-0">
+                Choose what to check, then enter the address. We&apos;ll test it against WCAG and show you what to fix.
               </p>
+            </div>
+          )}
+        </div>
 
-              <div className="mt-7 flex items-center gap-2 bg-white rounded-2xl p-2 shadow-lg ring-1 ring-black/5 focus-within:ring-2 focus-within:ring-teal-300 max-w-3xl">
-                <Globe size={20} className="ml-3 text-teal flex-shrink-0" aria-hidden="true" />
-                <input
-                  id="scan-url"
-                  type="url"
-                  aria-label={activeTab === 'crawl' ? 'Root URL' : 'Website URL'}
-                  value={activeTab === 'crawl' ? crawlUrl : composeUrl}
-                  onChange={e => {
-                    if (activeTab === 'crawl') { setCrawlUrl(e.target.value); setCrawlError(''); }
-                    else setComposeUrl(e.target.value);
-                  }}
-                  onKeyDown={e => {
-                    if (e.key !== 'Enter') return;
-                    if (activeTab === 'crawl') { if (!crawlLoading && crawlUrl.trim()) handleStartCrawl(); }
-                    else if (composeUrl.trim()) handleStartScan();
-                  }}
-                  placeholder="https://example.com"
-                  disabled={activeTab === 'crawl' && crawlLoading}
-                  className="flex-1 min-w-0 bg-transparent border-0 outline-none px-2 py-3 text-base text-ink placeholder-gray-400 disabled:opacity-60"
-                />
+        {!focusedTab && !showCompare && (
+          <section aria-label="Run audit" className="max-w-[1600px] mx-auto space-y-3">
+            <Hint>
+              Not sure which to pick? Start with <strong>Page audit</strong>: one URL, about a minute.
+              Choose <strong>Site crawl</strong> to follow links and score every page.
+            </Hint>
+
+            <ScanOptionCards activeId={activeTab} onSelect={setActiveTab} />
+
+            <div className="card bg-gray-50/70 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0 flex items-center gap-2 h-10 bg-white rounded-lg border border-solid border-[#a9b4bf] px-3 shadow-sm focus-within:border-teal focus-within:ring-2 focus-within:ring-teal/25 transition-[border-color,box-shadow] duration-150">
+                  <Globe size={15} className="text-teal flex-shrink-0" aria-hidden="true" />
+                  <input
+                    id="scan-url"
+                    type="url"
+                    aria-label={activeTab === 'crawl' ? 'Root URL' : 'Website URL'}
+                    value={activeTab === 'crawl' ? crawlUrl : composeUrl}
+                    onChange={e => {
+                      if (activeTab === 'crawl') { setCrawlUrl(e.target.value); setCrawlError(''); }
+                      else setComposeUrl(e.target.value);
+                    }}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter') return;
+                      if (activeTab === 'crawl') { if (!crawlLoading && crawlUrl.trim()) handleStartCrawl(); }
+                      else if (composeUrl.trim()) handleStartScan();
+                    }}
+                    placeholder="https://example.com"
+                    disabled={activeTab === 'crawl' && crawlLoading}
+                    className="flex-1 min-w-0 h-full bg-transparent border-0 outline-none focus:outline-none focus:ring-0 focus:shadow-none focus:border-0 text-sm text-ink placeholder-gray-500 disabled:opacity-60"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={activeTab === 'crawl' ? handleStartCrawl : handleStartScan}
                   disabled={activeTab === 'crawl' ? (crawlLoading || !crawlUrl.trim()) : !composeUrl.trim()}
-                  className="btn-primary !px-6 !py-3 !rounded-xl text-sm flex-shrink-0"
+                  className="btn-primary !h-10 !px-4 text-sm flex-shrink-0"
                 >
                   {activeTab === 'crawl' && crawlLoading
                     ? <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> Starting…</>
@@ -496,111 +536,11 @@ export default function NewScanPage() {
               </div>
 
               {activeTab === 'crawl' && crawlError && (
-                <p role="alert" className="mt-3 inline-flex items-center gap-2 bg-white/95 text-coral-700 text-sm font-medium px-3 py-2 rounded-lg">
+                <p role="alert" className="flex items-center gap-2 bg-coral/10 text-coral-700 text-xs font-medium px-3 py-2 rounded-lg m-0">
                   <AlertTriangle size={14} className="flex-shrink-0" /> {crawlError}
                 </p>
               )}
 
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/80">
-                <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} /> WCAG 2.0 &amp; 2.1</span>
-                <span className="inline-flex items-center gap-1.5"><Clock size={14} /> Usually 1–2 minutes</span>
-                <span className="inline-flex items-center gap-1.5"><Wrench size={14} /> Auto-Fix ready</span>
-                <span className="inline-flex items-center gap-1.5"><Lock size={14} /> Your data is never shared</span>
-                {activeTab === 'single' && (
-                  <button type="button" onClick={() => setShowUploadView(true)} className="inline-flex items-center gap-1.5 underline underline-offset-2 hover:text-white ml-auto">
-                    <Upload size={13} /> Upload JSON results
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-        )}
-
-        {showUploadView ? (
-          <ADAResultsView onClearResult={() => setShowUploadView(false)} />
-        ) : (
-        <div className={`flex flex-col lg:flex-row gap-6 items-start ${!focusedTab && !showCompare ? 'max-w-6xl' : 'max-w-5xl'}`}>
-        <div className="flex-1 min-w-0 w-full">
-
-        {/* Single Page Scan */}
-        {(activeSession || showCompare) && (
-          <>
-            {showCompare && (
-              <ScanComparisonView
-                sessions={doneSessions}
-                sessionA={doneSessions.find(s => s.id === compareAId) ?? doneSessions[0]}
-                sessionB={doneSessions.find(s => s.id === compareBId) ?? doneSessions[1] ?? doneSessions[0]}
-                onChangeA={setCompareAId}
-                onChangeB={setCompareBId}
-                onClose={() => setCompareOpen(false)}
-              />
-            )}
-
-            {!showCompare && activeSession?.phase === 'scanning' && (
-              <div className="bg-white rounded-xl border border-gray-100">
-                <ScanProgress bare url={activeSession.url} />
-              </div>
-            )}
-
-            {!showCompare && activeSession?.phase === 'failed' && (
-              <div className="bg-white rounded-xl border border-gray-100 p-6">
-                <SingleScanForm
-                  scanUrl={activeSession.url}
-                  onUrlChange={(val) => updateScanSession(activeSession.id, { url: val })}
-                  includeBestPractices={activeSession.includeBestPractices}
-                  onBestPracticesChange={(val) => updateScanSession(activeSession.id, { includeBestPractices: val })}
-                  assisted={activeSession.assisted}
-                  scanPhase="failed"
-                  scanError={activeSession.error}
-                  onStartScan={() => retryScan(activeSession)}
-                />
-              </div>
-            )}
-
-            {!showCompare && activeSession?.phase === 'done' && (
-              <ScanResults
-                violations={violations}
-                incomplete={incomplete}
-                passes={passes}
-                scanRan={scanRan}
-                scanUrl={activeSession.url}
-                onReset={startNewTab}
-                screenshot={result?.axeResult?.screenshot}
-                screenshotType={result?.axeResult?.screenshotType}
-                sessionId={activeSession.id}
-              />
-            )}
-          </>
-        )}
-
-        {/* Compose a new audit — one stable card shared by both Page audit and
-            Site crawl. The URL field and Scan Options stay in the same place
-            in the tree when switching tabs (only the tail below them swaps),
-            so React reuses the DOM nodes instead of unmounting the whole card
-            — that unmount/remount was what caused a visible "shake" before. */}
-        {activeCrawlSession && (
-          <CrawlResultsPage
-            crawlId={activeCrawlSession.id}
-            onStatusChange={(j) => updateCrawlSession(activeCrawlSession.id, {
-              phase: j?.status === 'failed' ? 'failed' : (j?.status === 'running' || j?.status === 'pending' ? 'scanning' : 'done'),
-            })}
-            onRecrawl={(newId) => {
-              retargetCrawlSession(activeCrawlSession.id, newId);
-              setFocusedTab({ kind: 'crawl', id: newId });
-            }}
-          />
-        )}
-
-        {!focusedTab && !showCompare && (
-          <div className="card p-6 space-y-6">
-            <section>
-              <h2 className="font-heading font-semibold text-base text-ink m-0">Choose your audit type</h2>
-              <p className="text-xs text-body mt-1 mb-4">Pick how much of your site to check.</p>
-              <ScanOptionCards activeId={activeTab} onSelect={setActiveTab} />
-            </section>
-
-            <section>
-              <h2 className="font-heading font-semibold text-base text-ink mt-0 mb-3">Options</h2>
               {activeTab === 'single' ? (
                 <SingleScanForm
                   scanUrl={composeUrl}
@@ -638,12 +578,95 @@ export default function NewScanPage() {
                   hideActions
                 />
               )}
-            </section>
-          </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-body">
+              <span className="inline-flex items-center gap-1.5"><ShieldCheck size={13} /> WCAG 2.0, 2.1 &amp; 2.2</span>
+              <span className="inline-flex items-center gap-1.5"><Clock size={13} /> Usually 1–2 minutes</span>
+              <span className="inline-flex items-center gap-1.5"><Wrench size={13} /> Auto-Fix ready</span>
+              <span className="inline-flex items-center gap-1.5"><Lock size={13} /> Your data is never shared</span>
+              {activeTab === 'single' && (
+                <button
+                  type="button"
+                  onClick={() => setShowUploadView(true)}
+                  className="inline-flex items-center gap-1.5 ml-auto rounded-md px-2 py-1 font-medium text-teal-800 transition-colors hover:bg-teal/10"
+                >
+                  <Upload size={13} /> Upload JSON results
+                </button>
+              )}
+            </div>
+
+            <HowItWorks />
+          </section>
         )}
 
-        </div>
-        {!focusedTab && !showCompare && <Sidebar />}
+        {(focusedTab || showCompare) && (
+        <div className="max-w-[1600px] mx-auto">
+
+        {/* Single Page Scan */}
+        {(activeSession || showCompare) && (
+          <>
+            {showCompare && (
+              <ScanComparisonView
+                sessions={doneSessions}
+                sessionA={doneSessions.find(s => s.id === compareAId) ?? doneSessions[0]}
+                sessionB={doneSessions.find(s => s.id === compareBId) ?? doneSessions[1] ?? doneSessions[0]}
+                onChangeA={setCompareAId}
+                onChangeB={setCompareBId}
+                onClose={() => setCompareOpen(false)}
+              />
+            )}
+
+            {!showCompare && activeSession?.phase === 'scanning' && (
+              <div className="card">
+                <ScanProgress bare url={activeSession.url} />
+              </div>
+            )}
+
+            {!showCompare && activeSession?.phase === 'failed' && (
+              <div className="card p-4">
+                <SingleScanForm
+                  scanUrl={activeSession.url}
+                  onUrlChange={(val) => updateScanSession(activeSession.id, { url: val })}
+                  includeBestPractices={activeSession.includeBestPractices}
+                  onBestPracticesChange={(val) => updateScanSession(activeSession.id, { includeBestPractices: val })}
+                  assisted={activeSession.assisted}
+                  scanPhase="failed"
+                  scanError={activeSession.error}
+                  onStartScan={() => retryScan(activeSession)}
+                />
+              </div>
+            )}
+
+            {!showCompare && activeSession?.phase === 'done' && (
+              <ScanResults
+                violations={violations}
+                incomplete={incomplete}
+                passes={passes}
+                scanRan={scanRan}
+                scanUrl={activeSession.url}
+                onReset={startNewTab}
+                screenshot={result?.axeResult?.screenshot}
+                screenshotType={result?.axeResult?.screenshotType}
+                sessionId={activeSession.id}
+              />
+            )}
+          </>
+        )}
+
+        {activeCrawlSession && (
+          <CrawlResultsPage
+            crawlId={activeCrawlSession.id}
+            onStatusChange={(j) => updateCrawlSession(activeCrawlSession.id, {
+              phase: j?.status === 'failed' ? 'failed' : (j?.status === 'running' || j?.status === 'pending' ? 'scanning' : 'done'),
+            })}
+            onRecrawl={(newId) => {
+              retargetCrawlSession(activeCrawlSession.id, newId);
+              setFocusedTab({ kind: 'crawl', id: newId });
+            }}
+          />
+        )}
+
         </div>
         )}
 

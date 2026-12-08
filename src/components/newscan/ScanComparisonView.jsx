@@ -14,11 +14,11 @@ function buildRuleMap(violations) {
 
 function DeltaBadge({ value, goodDirection = 'down' }) {
   if (value === 0) {
-    return <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-400"><Minus size={11} />no change</span>;
+    return <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500"><Minus size={11} />no change</span>;
   }
   const improved = goodDirection === 'down' ? value < 0 : value > 0;
   return (
-    <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded-full ${improved ? 'bg-sage/10 text-sage' : 'bg-coral/10 text-coral'}`}>
+    <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded-full ${improved ? 'bg-sage/10 text-sage-700' : 'bg-coral/10 text-coral-700'}`}>
       {value > 0 ? '+' : ''}{value}
     </span>
   );
@@ -30,8 +30,8 @@ function ScanSummaryCard({ label, session }) {
   const grade = nsScoreGradeInfo(score);
   return (
     <div className="flex-1 min-w-0">
-      <p className="text-[11px] font-bold uppercase tracking-widest text-body mb-1">{label}</p>
-      <p className="text-sm font-mono text-ink truncate"title={session.url}>{session.url}</p>
+      <p className="text-[11px] font-bold uppercase tracking-widest text-body m-0 mb-1">{label}</p>
+      <p className="text-sm font-mono text-ink truncate m-0" title={session.url}>{session.url}</p>
       <div className="flex items-center gap-2 mt-2">
         <span className={`text-2xl font-heading font-bold ${grade.dialCls.split(' ')[0]}`}>{score}</span>
         <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${grade.badgeCls}`}>{grade.grade}</span>
@@ -76,36 +76,37 @@ export default function ScanComparisonView({ sessions, sessionA, sessionB, onCha
   });
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100">
-      <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-gray-100">
-        <p className="font-heading font-bold text-lg text-ink">Compare Scans</p>
-        <button type="button"onClick={onClose} className="text-gray-400 hover:text-ink">
-          <X size={18} />
+    <section aria-label="Compare scans" className="card">
+      <div className="flex items-center justify-between gap-4 px-4 h-11 border-0 border-b border-solid border-gray-100">
+        <h2 className="font-heading font-semibold text-base text-ink m-0">Compare Scans</h2>
+        <button type="button" onClick={onClose} aria-label="Close comparison"
+          className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-gray-500 hover:text-ink hover:bg-gray-100">
+          <X size={16} />
         </button>
       </div>
 
-      <div className="flex items-center gap-3 px-5 pt-4">
-        <select value={sessionA.id} onChange={(e) => onChangeA(e.target.value)}
-          className="flex-1 text-[13px] font-medium bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-ink">
+      <div className="flex items-center gap-3 px-4 pt-3">
+        <select value={sessionA.id} onChange={(e) => onChangeA(e.target.value)} aria-label="Scan A"
+          className="field-sm flex-1 min-w-0 cursor-pointer">
           {sessions.map(s => <option key={s.id} value={s.id}>{labelFor(s)}</option>)}
         </select>
-        <ArrowRight size={14} className="text-gray-300 flex-shrink-0"/>
-        <select value={sessionB.id} onChange={(e) => onChangeB(e.target.value)}
-          className="flex-1 text-[13px] font-medium bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-ink">
+        <ArrowRight size={14} className="text-gray-500 flex-shrink-0"/>
+        <select value={sessionB.id} onChange={(e) => onChangeB(e.target.value)} aria-label="Scan B"
+          className="field-sm flex-1 min-w-0 cursor-pointer">
           {sessions.map(s => <option key={s.id} value={s.id}>{labelFor(s)}</option>)}
         </select>
       </div>
 
-      <div className="flex items-stretch gap-4 px-5 py-5 border-b border-gray-100">
+      <div className="flex items-stretch gap-4 px-4 py-4 border-0 border-b border-solid border-gray-100">
         <ScanSummaryCard label="Scan A" session={sessionA} />
         <div className="flex flex-col items-center justify-center gap-1 flex-shrink-0 px-2">
-          <ArrowRight size={16} className="text-gray-300"/>
+          <ArrowRight size={16} className="text-gray-500"/>
           <DeltaBadge value={scoreB - scoreA} goodDirection="up" />
         </div>
         <ScanSummaryCard label="Scan B" session={sessionB} />
       </div>
 
-      <div className="grid grid-cols-3 gap-3 px-5 py-4 border-b border-gray-100">
+      <div className="grid grid-cols-3 gap-3 px-4 py-3 border-0 border-b border-solid border-gray-100">
         {[
           { label: 'Violations', a: violationsA.length, b: violationsB.length, good: 'down' },
           { label: 'Passes', a: passesA.length, b: passesB.length, good: 'up' },
@@ -114,7 +115,7 @@ export default function ScanComparisonView({ sessions, sessionA, sessionB, onCha
             <p className="text-[11px] font-bold uppercase tracking-widest text-body mb-1">{row.label}</p>
             <div className="flex items-center gap-2">
               <span className="text-sm font-mono text-ink">{row.a}</span>
-              <ArrowRight size={12} className="text-gray-300" />
+              <ArrowRight size={12} className="text-gray-500" />
               <span className="text-sm font-mono text-ink">{row.b}</span>
               <DeltaBadge value={row.b - row.a} goodDirection={row.good} />
             </div>
@@ -124,14 +125,14 @@ export default function ScanComparisonView({ sessions, sessionA, sessionB, onCha
           <p className="text-[11px] font-bold uppercase tracking-widest text-body mb-1">Critical + Serious</p>
           <div className="flex items-center gap-2">
             <span className="text-sm font-mono text-ink">{sevA.critical + sevA.serious}</span>
-            <ArrowRight size={12} className="text-gray-300" />
+            <ArrowRight size={12} className="text-gray-500" />
             <span className="text-sm font-mono text-ink">{sevB.critical + sevB.serious}</span>
             <DeltaBadge value={(sevB.critical + sevB.serious) - (sevA.critical + sevA.serious)} goodDirection="down" />
           </div>
         </div>
       </div>
 
-      <div className="px-5 py-4">
+      <div className="px-4 py-3">
         <p className="text-[11px] font-bold uppercase tracking-widest text-body mb-3">
           Rule-by-rule difference ({rows.length})
         </p>
@@ -142,21 +143,21 @@ export default function ScanComparisonView({ sessions, sessionA, sessionB, onCha
             {rows.map(r => (
               <div key={r.id} className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-gray-50">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-ink truncate">{r.title}</p>
-                  <p className="text-[11px] font-mono text-body">{r.id}</p>
+                  <p className="text-[12px] font-medium text-ink truncate m-0">{r.title}</p>
+                  <p className="text-[11px] font-mono text-body m-0">{r.id}</p>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   <span className="text-[11px] font-mono text-body w-14 text-right">A: {r.countA}</span>
                   <span className="text-[11px] font-mono text-body w-14 text-right">B: {r.countB}</span>
-                  {r.status === 'onlyA' && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber/10 text-amber whitespace-nowrap">Only in A</span>}
-                  {r.status === 'onlyB' && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber/10 text-amber whitespace-nowrap">Only in B</span>}
-                  {r.status ==='both'&& <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-500 whitespace-nowrap">In both</span>}
+                  {r.status === 'onlyA' && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber/10 text-amber-800 whitespace-nowrap">Only in A</span>}
+                  {r.status === 'onlyB' && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber/10 text-amber-800 whitespace-nowrap">Only in B</span>}
+                  {r.status ==='both'&& <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-500 whitespace-nowrap">In both</span>}
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

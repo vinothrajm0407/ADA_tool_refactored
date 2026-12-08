@@ -2625,7 +2625,7 @@ def api_slack_test(integration_id):
             "text": "ADA is now connected to this channel.",
             "blocks": [
                 {"type": "section", "text": {"type": "mrkdwn",
-                 "text": "*ADA Accessibility Intelligence* is now connected to this channel.\nYou will receive accessibility reports and alerts here."}},
+                 "text": "*AccessZen* is now connected to this channel.\nYou will receive accessibility reports and alerts here."}},
             ],
         })
         if not result.get("ok"):
@@ -2660,7 +2660,7 @@ def api_teams_connect():
                 "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                 "type": "AdaptiveCard", "version": "1.2",
                 "body": [{"type": "TextBlock", "weight": "Bolder",
-                          "text": "ADA Accessibility Intelligence is now connected to this channel."}],
+                          "text": "AccessZen is now connected to this channel."}],
             },
         }],
     }
@@ -2927,6 +2927,63 @@ def api_repo_links_create():
     except ValueError:
         return jsonify({"ok": False, "error": "Repo link not found"}), 404
     return jsonify({"ok": True, "id": link_id}), 201
+
+
+def _branch_names(repo_url: str, token: str) -> list[str] | None:
+    """Branch names of a repo (None = URL not recognised). An empty token reads a
+    public repo anonymously. Raises urllib errors on a bad token / private repo."""
+    import urllib.parse as _up
+    import urllib.request
+    ua = {"User-Agent": "ADA-Accessibility-Intelligence"}
+    if m := _GITHUB_REPO_RE.match(repo_url):
+        url, hdrs = (f"https://api.github.com/repos/{m.group('owner')}/{m.group('repo')}/branches?per_page=100",
+                     {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+        pick = lambda d: [b["name"] for b in d]
+    elif m := _GITLAB_REPO_RE.match(repo_url):
+        path = _up.quote(m.group("path").removesuffix(".git"), safe="")
+        url, hdrs = f"https://gitlab.com/api/v4/projects/{path}/repository/branches?per_page=100", {"PRIVATE-TOKEN": token}
+        pick = lambda d: [b["name"] for b in d]
+    elif m := _BITBUCKET_REPO_RE.match(repo_url):
+        url, hdrs = (f"https://api.bitbucket.org/2.0/repositories/{m.group('owner')}/{m.group('repo')}/refs/branches?pagelen=100",
+                     {"Authorization": f"Bearer {token}"})
+        pick = lambda d: [b["name"] for b in d.get("values", [])]
+    elif m := (_AZURE_REPO_RE.match(repo_url) or _AZURE_VSTS_REPO_RE.match(repo_url)):
+        project = _up.quote(_up.unquote(m.group("project")), safe="")
+        url = (f"https://dev.azure.com/{m.group('org')}/{project}/_apis/git/repositories/{m.group('repo')}"
+               "/refs?filter=heads/&api-version=7.1")
+        hdrs = {"Authorization": "Basic " + base64.b64encode(f":{token}".encode()).decode()}
+        pick = lambda d: [r["name"].removeprefix("refs/heads/") for r in d.get("value", [])]
+    else:
+        return None
+    # ponytail: first 100 branches only; page through if a repo ever has more
+    with urllib.request.urlopen(urllib.request.Request(url, headers={**ua, **(hdrs if token else {})}), timeout=15) as resp:
+        names = pick(json.loads(resp.read() or b"[]"))
+    # Hide branches Auto Fix made itself (ada/fix/…, ada/pr-check…, ada-proof-…):
+    # they are pull-request branches, never a base to fix against.
+    return sorted((n for n in names if not n.startswith(("ada/", "ada-proof-"))), key=str.lower)
+
+
+@app.route("/api/repo-links/branches", methods=["POST"])
+@require_auth
+def api_repo_links_branches():
+    """Branches to offer in the Connect dialog. Uses the pasted token, or the
+    saved one when editing a link (link_id) and no new token was typed."""
+    body = request.get_json(silent=True) or {}
+    repo_url = (body.get("repo_url") or "").strip()
+    token = (body.get("access_token") or "").strip()
+    if not token and body.get("link_id"):
+        link = db.get_repo_link(int(body["link_id"]), g.current_user_id)
+        token = (link or {}).get("access_token") or ""
+    if not repo_url:
+        return jsonify({"ok": False, "error": "repo_url is required"}), 400
+    try:
+        names = _branch_names(repo_url, token)
+    except Exception as e:
+        logging.warning("Branch list failed for %s: %s", repo_url, e)
+        return jsonify({"ok": False, "error": "Could not read branches — check the URL" + (" and token" if token else ", or paste a token for a private repo")}), 502
+    if names is None:
+        return jsonify({"ok": False, "error": "Unrecognised repository URL"}), 400
+    return jsonify({"ok": True, "branches": names})
 
 
 @app.route("/api/repo-links/<int:link_id>", methods=["DELETE"])

@@ -27,15 +27,15 @@ export default function JobsBell() {
   const label = running ? `${running} fix${running > 1 ? 'es' : ''} running` : unseen ? `${unseen} fix${unseen > 1 ? 'es' : ''} finished` : 'No fixes running';
   return (
     <div className="relative" ref={ref}>
-      <button type="button" onClick={() => setOpen(o => !o)} className="btn-ghost p-2 rounded-2xl relative"
+      <button type="button" onClick={() => setOpen(o => !o)} className="btn-ghost !px-1.5 relative"
         aria-label={`Notifications: ${label}`} aria-expanded={open} aria-haspopup="true">
-        <Bell className="w-5 h-5 text-ink" />
+        <Bell className="w-4 h-4 text-ink" />
         {running > 0 && <Loader2 className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 text-teal animate-spin" aria-hidden="true" />}
-        {!running && unseen > 0 && <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-coral text-white text-[10px] font-bold leading-4 text-center">{unseen}</span>}
+        {!running && unseen > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-coral text-white text-[10px] font-bold leading-[15px] text-center ring-2 ring-white tabular-nums">{unseen}</span>}
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-gray-100 z-50" role="dialog" aria-label="Fixes">
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+        <div className="absolute right-0 top-9 w-[340px] max-w-[calc(100vw-24px)] bg-white rounded-xl border border-gray-200 shadow-pop z-50 overflow-hidden origin-top-right" style={{ animation: 'pop .24s cubic-bezier(.22,1,.36,1) both' }} role="dialog" aria-label="Fixes">
+          <div className="px-3 h-10 border-b border-gray-100 flex items-center justify-between">
             <p className="text-sm font-semibold text-ink m-0">Fixes</p>
             {jobs.some(j => j.status !== 'running') && (
               <button type="button" onClick={clearFinishedJobs} className="text-[11.5px] text-teal hover:underline">Clear finished</button>

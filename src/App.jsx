@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useEffect } from 'react'
 import { AppProvider, useApp } from './context/AppContext'
 import AppSidebar from './components/shell/AppSidebar'
 import AppHeader from './components/shell/AppHeader'
@@ -24,15 +24,15 @@ import IntegrationsPage from './pages/IntegrationsPage'
 import RepoLinkingPage from './pages/RepoLinkingPage'
 import FixHistoryPage from './pages/FixHistoryPage'
 import ClientHealthPage from './pages/ClientHealthPage'
+import CommandPalette from './components/shell/CommandPalette'
+import { useTheme } from './utils/theme'
+import { FEATURES } from './config/appConfig'
 
 const PUBLIC_PAGES = new Set(['landing', 'login', 'signup', 'verify-email', 'forgot-password', 'reset-password']);
 
 function AppInner() {
-  const { activePage, dark, setDark, navigate, sidebarOpen, setSidebarOpen, scanHistoryId, setScanHistoryId, isAuthenticated } = useApp()
-
-  const toggleDark = useCallback(() => {
-    setDark((prev) => !prev)
-  }, [setDark])
+  const { activePage, navigate, sidebarOpen, setSidebarOpen, scanHistoryId, setScanHistoryId, isAuthenticated } = useApp()
+  const { dark, toggle: toggleDark } = useTheme()
 
   // Escape closes the mobile sidebar from anywhere, not just its own backdrop click.
   useEffect(() => {
@@ -79,7 +79,8 @@ function AppInner() {
   }
 
   return (
-    <div className={`${dark ? 'dark' : ''} h-screen`}>
+    <div className="h-screen">
+      <CommandPalette />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-teal focus:text-white focus:font-semibold focus:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
@@ -111,7 +112,7 @@ function AppInner() {
             {activePage === 'client-health' && <ClientHealthPage />}
             {activePage === 'crawl-results' && <CrawlResultsPage />}
             {activePage === 'crawl-schedules' && <CrawlSchedulesPage />}
-            {activePage === 'alerts' && <AlertsPage />}
+            {activePage === 'alerts' && (FEATURES.notificationsPage ? <AlertsPage /> : <DashboardPage />)}
             {activePage === 'executive-summary' && <ExecutiveSummaryPage />}
             {activePage === 'keyboard-test' && <AssistiveTestingPage />}
             {activePage === 'assistive-test' && <AssistiveTestingPage />}

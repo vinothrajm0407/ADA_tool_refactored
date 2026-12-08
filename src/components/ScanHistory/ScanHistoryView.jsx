@@ -1,5 +1,6 @@
 import { apiFetch } from '../../utils/api';
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Search, ChevronLeft, ChevronRight, Eye, RotateCcw, FileText, Accessibility, ExternalLink, ArrowRight, CheckCircle2, CalendarRange, ChevronDown } from 'lucide-react'
 import { formatDateTime } from '../../utils/format'
 import PageHeader from '../ui/PageHeader'
@@ -15,7 +16,7 @@ const ROWS_PER_PAGE_OPTIONS = [5, 10, 25, 50, 100]
 // One shared size/spacing/border so every filter control in the toolbar
 // (search, status, date range, sort) reads as the same control, not a mix
 // of differently-sized pieces.
-const FILTER_CTRL_CLS = 'h-10 px-3 rounded-lg border border-solid border-gray-300 bg-white text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 transition-colors'
+const FILTER_CTRL_CLS = 'h-8 px-2.5 rounded-lg border border-solid border-gray-300 bg-white text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 transition-colors'
 
 // Shows just the host ("web.whatsapp.com") instead of the full URL with
 // scheme and path — matches the compact "app name" the design calls for,
@@ -35,11 +36,11 @@ function siteLabel(url) {
 function PassRateBadge({ value }) {
   if (value == null) return '—'
   const cls =
-    value >= 90
-      ?'bg-sage/15 text-sage-700'
-      : value >= 70
-        ?'bg-amber/15 text-amber-700'
-        :'bg-coral/15 text-coral-700'
+    value >= 70
+      ? 'bg-sage/15 text-sage-700'
+      : value >= 50
+        ? 'bg-amber/15 text-amber-800'
+        : 'bg-coral/15 text-coral-700'
   return (
     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${cls}`}>
       {value}
@@ -49,7 +50,7 @@ function PassRateBadge({ value }) {
 
 function SourceBadge({ usedFallback }) {
   return usedFallback ? (
-    <span className="text-[11px] text-amber-700">Fallback</span>
+    <span className="text-[11px] text-amber-800">Fallback</span>
   ) : null
 }
 
@@ -76,7 +77,7 @@ function ScanTypeCell({ kind }) {
   const Icon = kind === 'assistive' ? Accessibility : FileText
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-body whitespace-nowrap">
-      <Icon size={13} className="flex-shrink-0 text-gray-400" />
+      <Icon size={13} className="flex-shrink-0 text-gray-500" />
       {kind === 'assistive' ? 'Assistive test' : 'Page scan'}
     </span>
   )
@@ -89,7 +90,7 @@ function Paginator({ currentPage, totalPages, totalItems, pageSize, onPageChange
   const firstShown = (currentPage - 1) * pageSize + 1
   const lastShown = Math.min(currentPage * pageSize, totalItems)
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4 text-sm text-body">
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mt-2 text-xs text-body">
       <span>Showing {firstShown} to {lastShown} of {totalItems} results</span>
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2">
@@ -135,9 +136,9 @@ function Paginator({ currentPage, totalPages, totalItems, pageSize, onPageChange
 
 export function NoResultsInRange({ message, hint = 'Try adjusting your search or date range to see more results.' }) {
   return (
-    <div className="mt-4 border-2 border-dashed border-gray-200 rounded-2xl px-6 py-10 flex flex-col items-center text-center gap-2">
+    <div className="mt-4 border-2 border-dashed border-gray-200 rounded-2xl px-4 py-6 flex flex-col items-center text-center gap-2">
       <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-        <Search size={16} className="text-gray-400" />
+        <Search size={16} className="text-gray-500" />
       </div>
       <p className="text-sm font-semibold text-ink m-0">{message}</p>
       <p className="text-xs text-body m-0">{hint}</p>
@@ -196,13 +197,13 @@ function DateRangeFilter({ dateFrom, dateTo, onChangeFrom, onChangeTo, idPrefix 
         aria-expanded={open}
         className={`flex items-center gap-2 hover:border-gray-400 ${FILTER_CTRL_CLS}`}
       >
-        <CalendarRange size={15} className="text-gray-400 flex-shrink-0" aria-hidden="true" />
+        <CalendarRange size={14} className="text-gray-500 flex-shrink-0" aria-hidden="true" />
         <span className="whitespace-nowrap">{formatRangeLabel(dateFrom, dateTo)}</span>
-        <ChevronDown size={14} className="text-gray-400 flex-shrink-0" aria-hidden="true" />
+        <ChevronDown size={13} className="text-gray-500 flex-shrink-0" aria-hidden="true" />
       </button>
 
       {open && (
-        <div className="absolute z-20 top-full left-0 mt-1.5 w-64 bg-white rounded-xl border border-gray-100 shadow-soft p-4">
+        <div className="absolute z-30 top-full right-0 mt-1.5 w-64 bg-white rounded-xl border border-gray-200 shadow-pop p-3">
           <div className="space-y-3">
             <div>
               <label htmlFor={`${idPrefix}-from`} className="block text-xs font-medium text-body mb-1">From</label>
@@ -306,7 +307,7 @@ function normalizeAssistiveItem(item) {
   }
 }
 
-function AllScansTab({ onScanClick }) {
+function AllScansTab({ onScanClick, controlsSlot }) {
   const { navigate, setPendingAssistiveUrl, setPendingAssistiveModule } = useApp()
   const [adaItems, setAdaItems] = useState([])
   const [assistiveItems, setAssistiveItems] = useState([])
@@ -352,13 +353,13 @@ function AllScansTab({ onScanClick }) {
           setAvailable(historyData.available !== false)
           setMessage(historyData.message || '')
         } else {
-          setError(historyData.error || 'Failed to load history')
+          setError(historyData.error || "Couldn't load your audit history. Check your connection and try again.")
         }
         if (assistiveData.ok && Array.isArray(assistiveData.items)) {
           setAssistiveItems(assistiveData.items)
         }
       })
-      .catch(err => { if (!cancelled) setError(err.message || 'Network error') })
+      .catch(err => { if (!cancelled) setError(err.message || "Can't reach the server. Check your connection and try again.") })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [])
@@ -414,7 +415,7 @@ function AllScansTab({ onScanClick }) {
     <>
       {!loading && !error && message && (
         <p className={available
-          ?'mt-4 text-[0.95rem] text-body'
+          ? 'mt-4 text-sm text-body'
           : 'alert-info mt-4'}
           role={available ? undefined : 'status'}
         >
@@ -444,10 +445,10 @@ function AllScansTab({ onScanClick }) {
         </div>
       )}
 
-      {showControls && (
-        <div className="card p-4 mt-4 space-y-3">
-          <div className={`flex items-center gap-2 ${FILTER_CTRL_CLS}`}>
-            <Search size={15} className="text-gray-400 flex-shrink-0" aria-hidden="true" />
+      {showControls && controlsSlot && createPortal(
+        <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex items-center gap-2 flex-1 min-w-[200px] ${FILTER_CTRL_CLS}`}>
+            <Search size={14} className="text-gray-500 flex-shrink-0" aria-hidden="true" />
             <label className="sr-only" htmlFor="history-search">Search scan history by website or ID</label>
             <input
               id="history-search"
@@ -455,35 +456,34 @@ function AllScansTab({ onScanClick }) {
               placeholder="Search by website or scan ID…"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full border-0 p-0 bg-transparent text-sm text-ink placeholder-gray-400 focus:outline-none"
+              className="w-full border-0 p-0 bg-transparent text-xs text-ink placeholder-gray-500 focus:outline-none"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="history-status-filter">Filter by status</label>
-            <select id="history-status-filter" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={`${FILTER_CTRL_CLS} cursor-pointer`}>
-              {STATUS_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-            <label className="sr-only" htmlFor="history-scan-type-filter">Filter by scan type</label>
-            <select id="history-scan-type-filter" value={scanTypeFilter} onChange={e => setScanTypeFilter(e.target.value)} className={`${FILTER_CTRL_CLS} cursor-pointer`}>
-              {SCAN_TYPE_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-            <DateRangeFilter idPrefix="history-date" dateFrom={dateFrom} dateTo={dateTo} onChangeFrom={setDateFrom} onChangeTo={setDateTo} />
-            <label className="sr-only" htmlFor="history-sort">Sort scan history</label>
-            <select id="history-sort" value={sortKey} onChange={e => setSortKey(e.target.value)} className={`${FILTER_CTRL_CLS} cursor-pointer`}>
-              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-            {(searchQuery || statusFilter || scanTypeFilter || dateFrom || dateTo) && (
-              <button
-                type="button"
-                onClick={() => { setSearchQuery(''); setStatusFilter(''); setScanTypeFilter(''); setDateFrom(''); setDateTo('') }}
-                className="text-xs font-semibold text-teal hover:underline px-2"
-              >
-                Clear filters
-              </button>
-            )}
-            <span className="ml-auto text-xs text-body">{filteredAndSorted.length} {filteredAndSorted.length === 1 ? 'result' : 'results'}</span>
-          </div>
-        </div>
+          <label className="sr-only" htmlFor="history-status-filter">Filter by status</label>
+          <select id="history-status-filter" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={`${FILTER_CTRL_CLS} cursor-pointer`}>
+            {STATUS_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <label className="sr-only" htmlFor="history-scan-type-filter">Filter by scan type</label>
+          <select id="history-scan-type-filter" value={scanTypeFilter} onChange={e => setScanTypeFilter(e.target.value)} className={`${FILTER_CTRL_CLS} cursor-pointer`}>
+            {SCAN_TYPE_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <DateRangeFilter idPrefix="history-date" dateFrom={dateFrom} dateTo={dateTo} onChangeFrom={setDateFrom} onChangeTo={setDateTo} />
+          <label className="sr-only" htmlFor="history-sort">Sort scan history</label>
+          <select id="history-sort" value={sortKey} onChange={e => setSortKey(e.target.value)} className={`${FILTER_CTRL_CLS} cursor-pointer`}>
+            {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          {(searchQuery || statusFilter || scanTypeFilter || dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => { setSearchQuery(''); setStatusFilter(''); setScanTypeFilter(''); setDateFrom(''); setDateTo('') }}
+              className="text-xs font-semibold text-teal hover:underline px-2"
+            >
+              Clear filters
+            </button>
+          )}
+          <span className="ml-auto text-xs text-body">{filteredAndSorted.length} {filteredAndSorted.length === 1 ? 'result' : 'results'}</span>
+        </div>,
+        controlsSlot
       )}
 
       {showControls && filteredAndSorted.length === 0 && (
@@ -495,8 +495,8 @@ function AllScansTab({ onScanClick }) {
 
       {showControls && filteredAndSorted.length > 0 && (
         <>
-          <div className="mt-3">
-            <DataTable columns={['Website', 'Score', 'Issues', 'Type', 'Status', 'Date', '']}>
+          <div className="mt-2">
+            <DataTable columns={['Website', 'Score', 'Issues', 'Type', 'Status', 'Date', 'Report']}>
               {paginatedItems.map(item => {
                 const reportId = item.kind === 'ada' ? (item.idLabel || '').replace(/^SCAN-/, '') : item.raw.id
                 return (
@@ -519,27 +519,30 @@ function AllScansTab({ onScanClick }) {
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="flex items-center gap-1">
-                          {item.kind === 'ada' && onScanClick && (
-                            <button
-                              type="button"
-                              onClick={() => handleScanIdClick(item)}
-                              aria-label={`View report for ${item.url || item.idLabel}`}
-                              className="inline-flex items-center gap-1.5 h-8 px-3 mr-1 rounded-lg bg-teal/10 text-teal-800 text-xs font-semibold hover:bg-teal/20 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
-                            >
-                              <Eye size={14} /> View report
-                            </button>
-                          )}
-                          {item.kind === 'assistive' && (
-                            <button
-                              type="button"
-                              onClick={() => handleRetest(item)}
-                              aria-label={`Re-run assistive test for ${item.url || item.idLabel}`}
-                              title="Re-test"
-                              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-body hover:text-teal hover:bg-teal/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
-                            >
-                              <RotateCcw size={14} />
-                            </button>
-                          )}
+                          {/* fixed width so the icon actions line up row to row */}
+                          <div className="w-[104px] flex-shrink-0">
+                            {item.kind === 'ada' && onScanClick && (
+                              <button
+                                type="button"
+                                onClick={() => handleScanIdClick(item)}
+                                aria-label={`View report for ${item.url || item.idLabel}`}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-teal/10 text-teal-800 text-xs font-semibold hover:bg-teal/20 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
+                              >
+                                <Eye size={14} /> View report
+                              </button>
+                            )}
+                            {item.kind === 'assistive' && (
+                              <button
+                                type="button"
+                                onClick={() => handleRetest(item)}
+                                aria-label={`Re-run assistive test for ${item.url || item.idLabel}`}
+                                title="Re-test"
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-gray-100 text-ink text-xs font-semibold hover:bg-gray-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
+                              >
+                                <RotateCcw size={14} /> Re-test
+                              </button>
+                            )}
+                          </div>
                           {item.url && (
                             <a
                               href={item.url}
@@ -547,7 +550,7 @@ function AllScansTab({ onScanClick }) {
                               rel="noopener noreferrer"
                               aria-label={`Open ${item.url} in a new tab`}
                               title="Open site"
-                              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-body hover:text-teal hover:bg-teal/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-md text-body hover:text-teal hover:bg-teal/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
                             >
                               <ExternalLink size={14} />
                             </a>
@@ -593,6 +596,9 @@ const TABS = [
 export default function ScanHistoryView({ onScanClick }) {
   const { pendingScanHistoryTab, setPendingScanHistoryTab } = useApp()
   const [activeTab, setActiveTab] = useState('all')
+  // The active tab portals its search/filter bar into this slot, so the
+  // filters sit in the sticky header next to the tab switcher.
+  const [controlsSlot, setControlsSlot] = useState(null)
 
   useEffect(() => {
     if (pendingScanHistoryTab) {
@@ -603,34 +609,38 @@ export default function ScanHistoryView({ onScanClick }) {
   }, [])
 
   return (
-    <main className="flex-1 overflow-auto bg-ivory p-6 min-h-0"role="main">
-      <div className={activeTab === 'crawls' ? 'max-w-[1100px] mx-auto' : 'max-w-[1100px] mx-auto'}>
+    <div className="h-full overflow-y-auto bg-ivory px-5 pb-5">
+      <div className="max-w-[1600px] mx-auto">
 
-        <PageHeader title="Scan History" description="Review previous audits and track progress over time." className="mb-5" />
-
-        {/* Tab switcher */}
-        <div role="tablist"aria-label="Scan history views"className="inline-flex bg-gray-100 rounded-xl p-1 gap-0.5 mb-2 border border-gray-200">
-          {TABS.map(tab => (
-            <button
-              key={tab.id}
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              id={`scan-history-tab-${tab.id}`}
-              aria-controls={`scan-history-panel-${tab.id}`}
-              onClick={() => setActiveTab(tab.id)}
-              className={activeTab === tab.id ? 'tab-active' : 'tab'}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="sticky top-0 z-20 -mx-5 mb-3 px-5 pt-5 pb-3 bg-ivory/95" style={{ WebkitBackdropFilter: 'blur(8px)', backdropFilter: 'blur(8px)' }}>
+          <PageHeader title="Audit History" description="Review previous audits and track progress over time. Scores of 70 or more pass." className="mb-3" />
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="tablist" aria-label="Scan history views" className="inline-flex gap-1 p-1 rounded-xl bg-white border border-solid border-gray-300 shadow-soft flex-shrink-0">
+              {TABS.map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
+                  id={`scan-history-tab-${tab.id}`}
+                  aria-controls={`scan-history-panel-${tab.id}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`h-9 px-5 rounded-lg text-sm whitespace-nowrap cursor-pointer transition-[background-color,color] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 ${activeTab === tab.id ? 'bg-teal text-white font-semibold' : 'text-ink font-medium hover:bg-gray-100'}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <div ref={setControlsSlot} className="flex-1 min-w-[260px] empty:hidden" />
+          </div>
         </div>
 
         <div role="tabpanel" id={`scan-history-panel-${activeTab}`} aria-labelledby={`scan-history-tab-${activeTab}`}>
-          {activeTab === 'all' && <AllScansTab onScanClick={onScanClick} />}
-          {activeTab === 'crawls' && <CrawlHistoryContent />}
+          {activeTab === 'all' && <AllScansTab onScanClick={onScanClick} controlsSlot={controlsSlot} />}
+          {activeTab === 'crawls' && <CrawlHistoryContent controlsSlot={controlsSlot} />}
         </div>
 
       </div>
-    </main>
+    </div>
   )
 }

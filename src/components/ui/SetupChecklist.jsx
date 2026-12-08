@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Circle, ArrowRight, X } from 'lucide-react';
+import { Check, ArrowRight, X } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 import { useApp } from '../../context/AppContext';
 
@@ -57,32 +57,37 @@ export default function SetupChecklist({ scanCount, scansLoading }) {
     setHidden(true);
   }
 
+  const pct = Math.round((doneCount / steps.length) * 100);
   return (
-    <section className="card p-6" aria-labelledby="setup-title">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id="setup-title" className="font-heading font-semibold text-lg text-ink m-0">Get set up</h2>
-          <p className="text-sm text-body mt-1">{doneCount} of {steps.length} done — finish these and fixing is one click.</p>
+    <section className="card p-4" aria-labelledby="setup-title">
+      <div className="flex items-center gap-3 mb-3">
+        <div className="min-w-0 flex-1">
+          <h2 id="setup-title" className="font-heading font-semibold text-base text-ink m-0">Get started</h2>
+          <p className="text-xs text-body m-0">{doneCount} of {steps.length} done. Finish these and fixing is one click.</p>
         </div>
-        <button type="button" onClick={hide} className="text-body hover:text-ink p-1 rounded" aria-label="Hide setup checklist">
-          <X size={16} />
+        <div className="hidden sm:block w-28 h-1.5 rounded-full bg-gray-100 overflow-hidden" role="progressbar"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Setup progress">
+          <div className="h-full rounded-full bg-gradient-to-r from-teal to-iris-600 transition-all duration-500" style={{ width: `${pct}%` }} />
+        </div>
+        <button type="button" onClick={hide} className="p-1 rounded-md border-0 bg-transparent text-gray-500 hover:bg-gray-100 hover:text-ink transition-colors" aria-label="Hide setup checklist">
+          <X size={14} />
         </button>
       </div>
-      <div className="h-1.5 rounded-full bg-gray-100 mt-4 overflow-hidden" aria-hidden="true">
-        <div className="h-full bg-teal rounded-full transition-all" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
-      </div>
-      <ol className="list-none m-0 p-0 mt-4 space-y-2">
+      <ol className="m-0 p-0 list-none grid grid-cols-1 gap-x-6 gap-y-1 lg:grid-cols-2">
         {steps.map((s, i) => (
-          <li key={s.title} className={`flex items-start gap-3 rounded-xl px-3 py-3 ${i === next ? 'bg-teal/5 border border-teal/20' : ''}`}>
-            {s.done ? <CheckCircle2 size={20} className="text-sage shrink-0 mt-0.5" aria-label="Done" />
-              : <Circle size={20} className="text-gray-300 shrink-0 mt-0.5" aria-label="Not done" />}
-            <div className="min-w-0 flex-1">
-              <p className={`text-sm font-semibold m-0 ${s.done ? 'text-body line-through' : 'text-ink'}`}>{i + 1}. {s.title}</p>
-              {!s.done && <p className="text-[13px] text-body mt-0.5 mb-0">{s.text}</p>}
-            </div>
+          <li key={s.title} className="flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 min-h-[36px] py-1">
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border border-solid transition-colors ${s.done ? 'bg-teal border-teal text-white' : 'border-gray-300 text-transparent'}`}>
+              <Check size={12} strokeWidth={3} aria-hidden="true" />
+              <span className="sr-only">{s.done ? 'Done' : 'Not done'}</span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={`block text-sm font-medium ${s.done ? 'text-gray-500 line-through' : 'text-ink'}`}>{s.title}</span>
+              {!s.done && <span className="block text-xs text-body">{s.text}</span>}
+            </span>
             {!s.done && (
-              <button type="button" onClick={() => { navigate(s.page); if (s.hash) window.location.hash = s.hash; }} className={`${i === next ? 'btn-primary' : 'btn-secondary'} text-sm shrink-0 inline-flex items-center gap-1`}>
-                {s.action} <ArrowRight size={13} />
+              <button type="button" onClick={() => { navigate(s.page); if (s.hash) window.location.hash = s.hash; }}
+                className={`${i === next ? 'btn-primary' : 'btn-secondary'} !h-7 !px-2.5 flex-shrink-0 ml-[30px] sm:ml-0`}>
+                {s.action} <ArrowRight size={12} />
               </button>
             )}
           </li>

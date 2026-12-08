@@ -6,7 +6,7 @@ function DeltaBadge({ delta, invert = false }) {
   const isPositive = delta > 0;
   const isGood = invert ? !isPositive : isPositive;
   return (
-    <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold flex-shrink-0 ${isGood ? 'text-sage' : 'text-coral'}`}>
+    <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold flex-shrink-0 ${isGood ? 'text-sage' : 'text-coral-700'}`}>
       {isGood ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
       {isPositive ? '+' : ''}{delta}
     </span>
@@ -16,33 +16,33 @@ function DeltaBadge({ delta, invert = false }) {
 function TrendsTable({ title, pages, icon: Icon, iconClass, emptyMsg, deltaKey = 'violation_delta', invertGood = false }) {
   if (pages.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-gray-100">
-        <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
-          <Icon size={15} className={iconClass} />
-          <p className="font-heading font-semibold text-sm text-ink">{title}</p>
+      <div className="card">
+        <div className="px-3 h-9 border-0 border-b border-solid border-gray-100 flex items-center gap-2">
+          <Icon size={14} className={iconClass} aria-hidden="true" />
+          <h3 className="font-heading font-semibold text-sm text-ink m-0">{title}</h3>
         </div>
-        <p className="px-5 py-8 text-sm text-body text-center">{emptyMsg}</p>
+        <p className="px-3 py-3 text-xs text-body m-0">{emptyMsg}</p>
       </div>
     );
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
-        <Icon size={15} className={iconClass} />
-        <p className="font-heading font-semibold text-sm text-ink">{title}</p>
+    <div className="card overflow-hidden">
+      <div className="px-3 h-9 border-0 border-b border-solid border-gray-100 flex items-center gap-2">
+        <Icon size={14} className={iconClass} aria-hidden="true" />
+        <h3 className="font-heading font-semibold text-sm text-ink m-0">{title}</h3>
         <span className="ml-auto text-xs text-body">{pages.length}</span>
       </div>
-      <div className="divide-y divide-gray-50">
+      <div className="divide-y divide-gray-100">
         {pages.map((page, i) => (
-          <div key={i} className="px-5 py-3 flex items-center gap-3">
-            <span className="text-[10px] text-body w-4 flex-shrink-0">{i + 1}</span>
+          <div key={i} className="px-3 py-2 flex items-center gap-2">
+            <span className="text-[11px] text-body w-4 flex-shrink-0 tabular-nums">{i + 1}</span>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-ink truncate"title={page.url}>
+              <p className="text-xs font-medium text-ink truncate m-0" title={page.url}>
                 {page.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 50) || '/'}
               </p>
-              <p className="text-[11px] text-body mt-0.5">
-                Violations: {page.prev_violations} → <strong className={page.violation_delta < 0 ? 'text-sage' : 'text-coral'}>{page.curr_violations}</strong>
+              <p className="text-[11px] text-body mt-0.5 mb-0">
+                Violations: {page.prev_violations} → <strong className={page.violation_delta < 0 ? 'text-sage-700' : 'text-coral-700'}>{page.curr_violations}</strong>
                 {' '}· Pass rate: {page.prev_pass_rate}% → {page.curr_pass_rate}%
               </p>
             </div>
@@ -77,9 +77,9 @@ export default function PageTrendsPanel({ crawlId, isComplete }) {
 
   if (loading) {
     return (
-      <div className="grid lg:grid-cols-2 gap-4">
+      <div className="space-y-3" aria-hidden="true">
         {[1, 2].map((i) => (
-          <div key={i} className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3">
+          <div key={i} className="card p-3 space-y-2">
             <div className="h-3 w-40 bg-gray-100 rounded animate-pulse"/>
             {[1, 2, 3].map((j) => <div key={j} className="h-10 bg-gray-50 rounded-xl animate-pulse"/>)}
           </div>
@@ -95,24 +95,22 @@ export default function PageTrendsPanel({ crawlId, isComplete }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <TrendingUp className="w-4 h-4 text-body"/>
-        <p className="font-heading font-semibold text-sm uppercase tracking-wider text-body leading-none">
-          Page Trends vs Previous Crawl
-        </p>
-      </div>
-      <div className="grid lg:grid-cols-2 gap-4">
+      <h2 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-body m-0">
+        <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+        Page trends vs previous crawl
+      </h2>
+      <div className="space-y-3">
         <TrendsTable
-          title="Most Regressed Pages"
+          title="Most regressed pages"
           pages={regressed}
           icon={TrendingDown}
-          iconClass="text-coral"
+          iconClass="text-coral-700"
           emptyMsg="No pages regressed since last crawl."
           deltaKey="violation_delta"
           invertGood
         />
         <TrendsTable
-          title="Most Improved Pages"
+          title="Most improved pages"
           pages={improved}
           icon={TrendingUp}
           iconClass="text-sage"

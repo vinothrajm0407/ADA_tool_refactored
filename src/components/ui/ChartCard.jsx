@@ -29,17 +29,17 @@ export function SectionHeading({ eyebrow, title, subtitle, center = false }) {
 // fit: size to the content (a list) instead of reserving chart height.
 export function ChartCard({ title, subtitle, children, action, fit = false }) {
   return (
-    <div className="card p-6">
+    <div className="card p-5">
       <div className="flex items-start justify-between gap-4 mb-1">
-        <h3 className="text-lg font-heading font-bold text-ink leading-snug">
+        <h3 className="text-base font-heading font-semibold text-ink leading-snug m-0">
           {title}
         </h3>
         {action && <div className="shrink-0">{action}</div>}
       </div>
       {subtitle && (
-        <p className="text-sm text-body mb-4">{subtitle}</p>
+        <p className="text-xs text-body mt-0.5 mb-0">{subtitle}</p>
       )}
-      <div className={`mt-4 w-full ${fit ? '' : 'min-h-[200px] sm:min-h-[240px] md:min-h-[280px]'}`}>
+      <div className={`mt-3 w-full ${fit ? '' : 'min-h-[200px] sm:min-h-[240px] md:min-h-[280px]'}`}>
         {children}
       </div>
     </div>

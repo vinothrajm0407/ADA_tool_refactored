@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sun, Moon, Eye, EyeOff, Lock, CheckCircle, XCircle } from 'lucide-react';
 import BrandLogo from '../components/ui/BrandLogo';
 import { useApp } from '../context/AppContext';
+import '../styles/landing.css';
 
 export default function ResetPasswordPage({ dark, toggleDark }) {
   const { navigate } = useApp();
@@ -57,9 +58,9 @@ export default function ResetPasswordPage({ dark, toggleDark }) {
   }
 
   return (
-    <div className={`${dark ?'dark':''} min-h-screen bg-ivory flex flex-col`}>
+    <div className={`${dark ?'dark':''} auth-aurora min-h-screen bg-ivory flex flex-col`}>
       {/* Header */}
-      <header className="h-16 flex items-center justify-between px-8 bg-white border-b border-gray-100">
+      <header className="auth-simple-head h-16 flex items-center justify-between px-5">
         <button
           onClick={() => navigate('landing')}
           className="hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal rounded-xl"
@@ -70,15 +71,15 @@ export default function ResetPasswordPage({ dark, toggleDark }) {
         <button
           onClick={toggleDark}
           aria-label="Toggle dark mode"
-          className="w-9 h-9 rounded-lg flex items-center justify-center text-body hover:bg-gray-100 transition-colors"
+          className="auth-simple-toggle"
         >
           {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
+      <main className="flex-1 flex items-center justify-center px-4 py-6">
         <div className="w-full max-w-sm">
-          <div className="card p-8">
+          <div className="card auth-simple-card p-5">
 
             {status === 'form' && (
               <>
@@ -87,7 +88,7 @@ export default function ResetPasswordPage({ dark, toggleDark }) {
 
                 <form onSubmit={handleSubmit} noValidate className="space-y-5">
                   {error && (
-                    <div className="rounded-xl bg-coral/10 border border-coral/20 px-4 py-3 text-sm text-coral">
+                    <div className="rounded-xl bg-coral/10 border border-coral/20 px-4 py-3 text-sm text-coral-700">
                       {error}
                     </div>
                   )}

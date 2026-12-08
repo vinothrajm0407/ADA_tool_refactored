@@ -1,8 +1,7 @@
-import { CheckCircle } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { buildAssistiveViolation } from '../../utils/assistiveFixAdapter';
 import AssistiveAutoFixControl from './AssistiveAutoFixControl';
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+import { ResultSummary, ResultLayout, Section, Pill, AllClear } from './ResultParts';
 
 function colorHex(val) {
   if (!val) return null;
@@ -14,21 +13,6 @@ function colorHex(val) {
   }
   return null;
 }
-
-// ─── Stat item ────────────────────────────────────────────────────────────────
-
-function StatItem({ label, value, sub, color = 'default' }) {
-  const colors = { sage:'text-sage', coral:'text-coral', amber:'text-amber', teal:'text-teal', default:'text-ink'};
-  return (
-    <div className="text-center">
-      <p className={`font-heading font-bold text-2xl ${colors[color]}`}>{value ?? '—'}</p>
-      <p className="text-xs text-body mt-0.5">{label}</p>
-      {sub && <p className="text-[10px] text-body mt-0.5">{sub}</p>}
-    </div>
-  );
-}
-
-// ─── Violation row ────────────────────────────────────────────────────────────
 
 function ViolationRow({ item, testType, url }) {
   const current = item.ratio?.current;
@@ -55,93 +39,59 @@ function ViolationRow({ item, testType, url }) {
   });
 
   return (
-    <div className="py-4 border-b border-gray-50 last:border-0">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-mono text-body truncate mb-1.5"title={item.target}>
-            {item.target}
-          </p>
-
-          {/* Color swatches */}
-          {hasColors && (
-            <div className="flex items-center gap-2 mb-2">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="w-4 h-4 rounded border border-black/10 shrink-0"
-                  style={{ backgroundColor: fg }}
-                  title={`Text: ${fg}`}
-                />
-                <span className="text-[10px] font-mono text-body">{fg}</span>
-              </div>
-              <span className="text-[10px] text-body">on</span>
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="w-4 h-4 rounded border border-black/10 shrink-0"
-                  style={{ backgroundColor: bg }}
-                  title={`Background: ${bg}`}
-                />
-                <span className="text-[10px] font-mono text-body">{bg}</span>
-              </div>
-              {/* Live preview */}
-              <span
-                className="ml-1 text-[11px] font-medium px-2 py-0.5 rounded"
-                style={{ color: fg, backgroundColor: bg }}
-              >
-                Aa
-              </span>
-            </div>
-          )}
-
-          {item.count > 1 && (
-            <span className="text-[10px] bg-amber/10 text-amber px-1.5 py-0.5 rounded-md font-medium">
-              {item.count} occurrences
-            </span>
-          )}
-          {item.summary && (
-            <p className="text-xs text-body mt-1 line-clamp-2">{item.summary}</p>
-          )}
-        </div>
-
-        <div className="text-right shrink-0 ml-2">
-          <p className={`font-heading font-bold text-lg leading-tight ${passes ? 'text-sage' : 'text-coral'}`}>
-            {displayRatio}
-          </p>
-          <p className="text-[10px] text-body">needs {required}:1</p>
-          <span className={`mt-1 inline-flex text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-            passes ? 'bg-sage/10 text-sage' : 'bg-coral/10 text-coral'
-          }`}>
-            {passes ? 'AA Pass' : 'AA Fail'}
-          </span>
-          {!passes && (
-            <div className="mt-2 flex justify-end">
-              <AssistiveAutoFixControl
-                pageUrl={url}
-                rule={violationRule}
-                node={{
-                  html: item.html || '',
-                  // Backend's _parse_contrast_data reads fgColor/bgColor/
-                  // expectedContrastRatio from here, same shape axe itself
-                  // produces — without it, the deterministic contrast fix
-                  // has no color values to compute a corrected one from.
-                  any: hasColors ? [{ data: { fgColor: fg, bgColor: bg, expectedContrastRatio: `${required}:1` } }] : [],
-                }}
-              />
-            </div>
-          )}
-        </div>
+    <li className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2">
+      {hasColors && (
+        <span
+          className="w-10 h-10 rounded-lg border border-black/10 flex items-center justify-center text-sm font-bold flex-shrink-0"
+          style={{ color: fg, backgroundColor: bg }}
+          title={`Text ${fg} on ${bg}`}
+        >
+          Aa
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-mono text-ink truncate m-0" title={item.target}>{item.target}</p>
+        <p className="text-xs text-body m-0 flex items-center gap-1.5 flex-wrap">
+          {hasColors && <span className="font-mono">{fg} on {bg}</span>}
+          {item.count > 1 && <Pill tone="amber">{item.count} occurrences</Pill>}
+        </p>
+        {item.summary && <p className="text-xs text-body mt-0.5 mb-0 line-clamp-2">{item.summary}</p>}
       </div>
-    </div>
+      <div className="text-right flex-shrink-0">
+        <p className={`font-heading font-bold text-base leading-tight m-0 tabular-nums ${passes ? 'text-sage-700' : 'text-coral-700'}`}>
+          {displayRatio}
+        </p>
+        <p className="text-[11px] text-body m-0">needs {required}:1</p>
+        <span className={`mt-0.5 inline-flex text-[11px] font-semibold px-1.5 rounded-full ${passes ? 'bg-sage/10 text-sage-700' : 'bg-coral/10 text-coral-700'}`}>
+          {passes ? 'AA Pass' : 'AA Fail'}
+        </span>
+      </div>
+      {!passes && (
+        <div className="flex-shrink-0">
+          <AssistiveAutoFixControl
+            pageUrl={url}
+            rule={violationRule}
+            node={{
+              html: item.html || '',
+              // Backend's _parse_contrast_data reads fgColor/bgColor/
+              // expectedContrastRatio from here, same shape axe itself
+              // produces — without it, the deterministic contrast fix
+              // has no color values to compute a corrected one from.
+              any: hasColors ? [{ data: { fgColor: fg, bgColor: bg, expectedContrastRatio: `${required}:1` } }] : [],
+            }}
+          />
+        </div>
+      )}
+    </li>
   );
 }
-
-// ─── Main component ───────────────────────────────────────────────────────────
 
 export default function ColorContrastModule({ result }) {
   const raw = result?.metadata ?? result;
   const testType = result?.testType;
   const url = result?.url;
 
-  const passed  = raw?.passed ?? false;
+  const passed   = raw?.passed ?? false;
   const overview = raw?.ratioOverview ?? {};
   const items    = raw?.groupedTargets ?? raw?.affectedSamples ?? [];
   const total    = raw?.totalAffectedElements ?? items.length;
@@ -149,75 +99,57 @@ export default function ColorContrastModule({ result }) {
 
   if (passed || (rules === 0 && items.length === 0)) {
     return (
-      <div className="card p-8 flex flex-col items-center gap-3">
-        <CheckCircle className="w-10 h-10 text-sage" />
-        <p className="font-heading font-bold text-base text-ink">
-          No contrast violations found
-        </p>
-        <p className="text-sm text-body text-center max-w-sm">
-          All text elements on this page meet WCAG 2.2 AA contrast requirements (4.5:1 minimum).
-        </p>
-      </div>
+      <AllClear
+        title="No contrast violations found"
+        text="All text on this page meets the WCAG 2.2 AA contrast minimum (4.5:1)."
+      />
     );
   }
 
-  const lowestRatio = overview.lowestFound;
-  const avgRatio    = overview.averageFound;
+  const lowest = overview.lowestFound;
+  const avg = overview.averageFound;
+  const required = overview.requiredAA ?? 4.5;
 
   return (
-    <div className="space-y-4">
-
-      {/* Summary */}
-      <div className="card p-6">
-        <h3 className="font-heading font-bold text-base text-ink mb-4">
-          Color Contrast Summary
-        </h3>
-        <div className="flex gap-8 flex-wrap">
-          <StatItem
-            label="Violations"
-            value={rules}
-            color={rules > 0 ? 'coral' : 'sage'}
-          />
-          <StatItem
-            label="Affected Elements"
-            value={total}
-            color={total > 0 ? 'amber' : 'sage'}
-          />
-          <StatItem
-            label="Lowest Ratio"
-            value={lowestRatio != null ? `${lowestRatio}:1` : '—'}
-            sub={`Required: ${overview.requiredAA ?? 4.5}:1`}
-            color={lowestRatio != null && lowestRatio < (overview.requiredAA ?? 4.5) ? 'coral' : 'teal'}
-          />
-          <StatItem
-            label="Avg Ratio"
-            value={avgRatio != null ? `${avgRatio}:1` : '—'}
-          />
-        </div>
-      </div>
-
-      {/* Violations list */}
-      {items.length > 0 && (
-        <div className="card p-5">
-          <div className="flex items-center gap-2 mb-1">
-            <h3 className="font-heading font-bold text-base text-ink">
-              Failing Elements
-            </h3>
-            <span className="bg-coral/10 text-coral text-xs font-semibold px-2.5 py-0.5 rounded-full">
-              {items.length} unique selector{items.length !== 1 ? 's' : ''}
-            </span>
-          </div>
-          <p className="text-xs text-body mb-3">
-            Sorted by number of occurrences
-          </p>
-          <div>
-            {items.map((item, i) => (
-              <ViolationRow key={i} item={item} testType={testType} url={url} />
-            ))}
-          </div>
-        </div>
-      )}
-
+    <div className="space-y-3">
+      <ResultSummary
+        title="Color contrast"
+        subtitle={`Required ratio for normal text: ${required}:1 (WCAG 1.4.3)`}
+        icon={Eye}
+        accent="#dc2626"
+        stats={[
+          { label: 'Violations', value: rules, tone: rules > 0 ? 'coral' : 'sage' },
+          { label: 'Affected elements', value: total, tone: total > 0 ? 'amber' : 'sage' },
+          { label: 'Lowest ratio', value: lowest != null ? `${lowest}:1` : '—', tone: lowest != null && lowest < required ? 'coral' : 'teal' },
+          { label: 'Average', value: avg != null ? `${avg}:1` : '—' },
+        ]}
+      />
+      <ResultLayout
+        main={items.length > 0 && (
+          <Section
+            title="Failing elements"
+            badge={<Pill tone="coral">{items.length} unique selector{items.length !== 1 ? 's' : ''}</Pill>}
+            hint="Most occurrences first"
+          >
+            <ul className="list-none m-0 p-0 space-y-1.5">
+              {items.map((item, i) => <ViolationRow key={i} item={item} testType={testType} url={url} />)}
+            </ul>
+          </Section>
+        )}
+        side={
+          <Section title="What to aim for">
+            <ul className="list-none m-0 p-0 space-y-1.5 text-sm text-ink">
+              {[['Normal text', '4.5 : 1'], ['Large text (18pt+ or 14pt bold)', '3 : 1'], ['Icons and input borders', '3 : 1']].map(([label, ratio]) => (
+                <li key={label} className="flex items-center justify-between gap-2">
+                  <span>{label}</span>
+                  <span className="font-mono text-xs font-semibold bg-teal/10 text-teal-800 rounded px-1.5">{ratio}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-body mt-2 mb-0 leading-snug">Auto Fix works out a corrected colour for each failing element.</p>
+          </Section>
+        }
+      />
     </div>
   );
 }
