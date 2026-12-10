@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { GitBranch, RefreshCw, FileText, Download, Search, Layers, ShieldCheck, Check, Ban, MessageSquareWarning, X } from 'lucide-react';
+import { GitBranch, RefreshCw, FileText, Download, Search, Layers, ShieldCheck, Check, Ban, MessageSquareWarning, X, History, Wrench } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { OPEN_PR_KEY } from '../context/AppContext';
 import PageHeader from '../components/ui/PageHeader';
@@ -31,8 +31,7 @@ function Select({ label, value, onChange, options }) {
   return (
     <label>
       <span className="block text-[11px] font-semibold text-body mb-1">{label}</span>
-      <select value={value} onChange={e => onChange(e.target.value)}
-        className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white max-w-[260px]">
+      <select value={value} onChange={e => onChange(e.target.value)} className="field-sm max-w-[240px]">
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>
@@ -71,16 +70,16 @@ function BulkBar({ fixes, onDone, onClear }) {
   }
 
   return (
-    <section className="bg-white rounded-2xl border-2 border-teal/40 p-4 space-y-3" aria-label="Bulk decision">
+    <section className="card border-teal/40 shadow-soft p-4 space-y-3" aria-label="Bulk decision">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-[13px] text-ink"><b>{fixes.length}</b> fix{fixes.length !== 1 ? 'es' : ''} selected
+        <p className="text-sm text-ink m-0"><b>{fixes.length}</b> fix{fixes.length !== 1 ? 'es' : ''} selected
           {prs.length !== fixes.length && <span className="text-body"> · {prs.length} pull request{prs.length !== 1 ? 's' : ''}</span>}</p>
-        <button type="button" onClick={onClear} className="text-[12px] text-body hover:text-ink inline-flex items-center gap-1"><X size={12} /> Clear selection</button>
+        <button type="button" onClick={onClear} className="text-xs text-body hover:text-ink inline-flex items-center gap-1"><X size={12} /> Clear selection</button>
       </div>
       <textarea value={comment} onChange={e => setComment(e.target.value)} rows={2} maxLength={1000}
         aria-label="Comment for the selected fixes (required to request changes or reject)"
         placeholder="Comment for all selected fixes — required to request changes or reject"
-        className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+        className="input-base !h-auto py-2" />
       <div className="flex gap-2 flex-wrap">
         <button type="button" onClick={() => run('approve')} disabled={!!busy} className="btn-primary text-sm flex items-center gap-1.5 disabled:opacity-50">
           <Check size={14} /> {busy === 'approve' ? 'Merging…' : `Approve & merge (${prs.length})`}
@@ -88,7 +87,7 @@ function BulkBar({ fixes, onDone, onClear }) {
         <button type="button" onClick={() => run('changes')} disabled={!!busy} className="btn-secondary text-sm flex items-center gap-1.5 disabled:opacity-50">
           <MessageSquareWarning size={14} /> {busy === 'changes' ? 'Sending…' : 'Request changes'}
         </button>
-        <button type="button" onClick={() => run('reject')} disabled={!!busy} className="btn-secondary text-sm flex items-center gap-1.5 text-coral disabled:opacity-50">
+        <button type="button" onClick={() => run('reject')} disabled={!!busy} className="btn-secondary text-sm flex items-center gap-1.5 text-coral-700 disabled:opacity-50">
           <Ban size={14} /> {busy === 'reject' ? 'Rejecting…' : 'Reject & close PRs'}
         </button>
       </div>
@@ -99,10 +98,10 @@ function BulkBar({ fixes, onDone, onClear }) {
 
 function BulkResult({ result }) {
   return (
-    <div role="status" className="text-[12px]">
-      {result.ok > 0 && <p className="text-sage font-semibold">{result.ok} pull request{result.ok !== 1 ? 's' : ''} done.</p>}
+    <div role="status" className="text-xs">
+      {result.ok > 0 && <p className="text-sage-700 font-semibold m-0">{result.ok} pull request{result.ok !== 1 ? 's' : ''} done.</p>}
       {result.failed.map((f, i) => (
-        <p key={i} className="text-coral">{f.fix ? `${f.fix.rule_id} (fix ${f.fix.id}): ` : ''}{f.error}</p>
+        <p key={i} className="text-coral-700 m-0">{f.fix ? `${f.fix.rule_id} (fix ${f.fix.id}): ` : ''}{f.error}</p>
       ))}
     </div>
   );
@@ -181,8 +180,8 @@ export default function FixHistoryPage() {
   }
 
   return (
-    <main className="flex-1 overflow-auto bg-ivory p-6 min-h-0" role="main">
-      <div className="max-w-[1200px] mx-auto space-y-6">
+    <main className="flex-1 overflow-auto bg-ivory p-5 min-h-0" role="main">
+      <div className="max-w-[1600px] mx-auto space-y-4">
 
         <PageHeader
           title="Fix History"
@@ -207,35 +206,41 @@ export default function FixHistoryPage() {
           )}
         />
 
-        <div role="tablist" aria-label="Fix History views" className="inline-flex gap-1 p-1 bg-white border border-gray-200 rounded-xl">
+        <div role="tablist" aria-label="Fix History views" className="inline-flex gap-0.5 p-0.5 bg-gray-100 border border-solid border-gray-200/80 rounded-lg">
           {[['fixes', 'Fixes & approvals'], ['activity', 'All activity']].map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-              className={`px-4 py-1.5 text-sm font-semibold rounded-lg transition-colors ${
-                tab === id ? 'bg-teal text-white' : 'text-body hover:text-ink hover:bg-gray-50'}`}>
+              className={tab === id ? 'tab-active' : 'tab'}>
+              {id === 'fixes' ? <GitBranch size={13} aria-hidden="true" /> : <History size={13} aria-hidden="true" />}
               {label}
             </button>
           ))}
         </div>
 
         {tab === 'activity' ? <ActivityTimeline /> : <>
-          {exportError && <p className="text-[12px] text-coral" role="alert">{exportError}</p>}
+          {exportError && <p className="alert-danger text-xs" role="alert">{exportError}</p>}
 
           {loading && !fixes.length ? (
             <div className="space-y-3">
-              {[0, 1, 2].map(i => <div key={i} className="h-[84px] rounded-2xl bg-gray-100 animate-pulse" />)}
+              {[0, 1, 2].map(i => <div key={i} className="h-[64px] rounded-xl skeleton" />)}
             </div>
           ) : fixes.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-gray-100 p-10 text-center">
-              <GitBranch size={28} className="text-gray-300 mx-auto mb-3" />
-              <p className="text-sm text-body">No Auto Fix attempts yet. Click Auto Fix on a violation to get started.</p>
+            <div className="card px-6 py-10 text-center">
+              <span className="w-12 h-12 rounded-2xl bg-teal/10 text-teal flex items-center justify-center mx-auto mb-3">
+                <Wrench size={22} aria-hidden="true" />
+              </span>
+              <p className="text-sm font-semibold text-ink m-0">No fixes yet</p>
+              <p className="text-sm text-body mt-1 mb-0 max-w-md mx-auto">
+                Run an audit, then click <b className="text-ink">Auto Fix</b> on a problem. Each fix opens a pull request,
+                waits here for an Approver, and is merged once approved.
+              </p>
             </div>
           ) : <>
             {isApprover && pending > 0 && (
-              <div className="flex items-center justify-between gap-3 flex-wrap bg-amber/10 border border-amber/30 rounded-2xl px-4 py-3" role="status">
-                <p className="flex items-center gap-2 text-[13px] text-ink">
-                  <ShieldCheck size={16} className="text-amber" aria-hidden="true" />
-                  <span><b>{pending}</b> fix{pending !== 1 ? 'es are' : ' is'} waiting for your approval.
-                    {overdue > 0 && <b className="text-coral"> {overdue} waiting {REMINDER_DAYS}+ days.</b>}</span>
+              <div className="flex items-center justify-between gap-3 flex-wrap bg-amber/10 border border-solid border-amber/30 rounded-xl px-4 py-2.5" role="status">
+                <p className="flex items-center gap-2 text-sm text-ink m-0">
+                  <ShieldCheck size={16} className="text-amber-700 flex-shrink-0" aria-hidden="true" />
+                  <span><b>{pending}</b> fix{pending !== 1 ? 'es are' : ' is'} waiting for your approval. Approving merges the pull request.
+                    {overdue > 0 && <b className="text-coral-700"> {overdue} waiting {REMINDER_DAYS}+ days.</b>}</span>
                 </p>
                 <button type="button" onClick={() => setFilters({ ...NO_FILTERS, pr: 'open' })}
                   className="btn-primary text-sm">Review now</button>
@@ -243,9 +248,9 @@ export default function FixHistoryPage() {
             )}
 
             {!isApprover && sentBack > 0 && (
-              <div className="flex items-center justify-between gap-3 flex-wrap bg-amber/10 border border-amber/30 rounded-2xl px-4 py-3" role="status">
-                <p className="flex items-center gap-2 text-[13px] text-ink">
-                  <MessageSquareWarning size={16} className="text-amber" aria-hidden="true" />
+              <div className="flex items-center justify-between gap-3 flex-wrap bg-amber/10 border border-solid border-amber/30 rounded-xl px-4 py-2.5" role="status">
+                <p className="flex items-center gap-2 text-sm text-ink m-0">
+                  <MessageSquareWarning size={16} className="text-amber-700 flex-shrink-0" aria-hidden="true" />
                   <span>The Approver asked for changes on <b>{sentBack}</b> fix{sentBack !== 1 ? 'es' : ''}.</span>
                 </p>
                 <button type="button" onClick={() => setFilters({ ...NO_FILTERS, pr: 'changes' })} className="btn-primary text-sm">Show them</button>
@@ -255,38 +260,38 @@ export default function FixHistoryPage() {
             <FixSummary fixes={fixes} />
 
             {/* Filters — one row above the table */}
-            <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
+            <div className="card p-3 space-y-3">
               <div className="flex flex-wrap items-end gap-3">
                 <label className="flex-1 min-w-[200px]">
                   <span className="block text-[11px] font-semibold text-body mb-1">Search</span>
                   <span className="relative block">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+                    <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
                     <input type="search" value={filters.q} onChange={e => set('q')(e.target.value)}
                       placeholder="Problem, page, element, file, person…"
-                      className="w-full pl-8 pr-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                      className="field-sm w-full !pl-8 cursor-text" />
                   </span>
                 </label>
                 <Select label="Status" value={filters.status} onChange={set('status')}
                   options={[['all', 'All'], ['verified', 'Verified'], ['failed', 'Failed']]} />
                 <Select label="Pull request" value={filters.pr} onChange={set('pr')}
-                  options={[['all', 'All'], ['open', 'Awaiting approval'], ['changes', 'Changes requested'], ['merged', 'Merged'], ['closed', 'Closed / rejected'], ['none', 'No PR']]} />
+                  options={[['all', 'All'], ['open', 'Waiting for approval'], ['changes', 'Changes requested'], ['merged', 'Merged'], ['closed', 'Closed / rejected'], ['none', 'No PR']]} />
                 <Select label="Website" value={filters.site} onChange={set('site')}
                   options={[['all', 'All websites'], ...sites.map(s => [s, s])]} />
                 <label>
                   <span className="block text-[11px] font-semibold text-body mb-1">From</span>
-                  <input type="date" value={filters.from} onChange={e => set('from')(e.target.value)} className="px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                  <input type="date" value={filters.from} onChange={e => set('from')(e.target.value)} className="field-sm cursor-text" />
                 </label>
                 <label>
                   <span className="block text-[11px] font-semibold text-body mb-1">To</span>
-                  <input type="date" value={filters.to} onChange={e => set('to')(e.target.value)} className="px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                  <input type="date" value={filters.to} onChange={e => set('to')(e.target.value)} className="field-sm cursor-text" />
                 </label>
               </div>
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <p className="text-[12px] text-body" aria-live="polite">
+                <p className="text-xs text-body m-0" aria-live="polite">
                   Showing <b>{shown.length}</b> of {fixes.length} fixes
                   {filtered && <button type="button" onClick={() => setFilters(NO_FILTERS)} className="ml-2 font-medium text-teal hover:underline">Clear filters</button>}
                 </p>
-                <label className="inline-flex items-center gap-2 text-[12px] font-medium text-ink cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
                   <input type="checkbox" checked={grouped} onChange={e => setGrouped(e.target.checked)} className="accent-teal" />
                   <Layers size={13} aria-hidden="true" /> Group by website
                 </label>
@@ -297,7 +302,7 @@ export default function FixHistoryPage() {
               <BulkBar fixes={picked} onDone={r => { setBulkResult(r); load(); }} onClear={() => setPickedIds(new Set())} />
             )}
             {bulkResult && picked.length === 0 && (
-              <div className="bg-white rounded-2xl border border-gray-100 px-4 py-3 flex items-start justify-between gap-3">
+              <div className="card px-4 py-3 flex items-start justify-between gap-3">
                 <BulkResult result={bulkResult} />
                 <button type="button" onClick={() => setBulkResult(null)} aria-label="Dismiss" className="text-body hover:text-ink"><X size={14} /></button>
               </div>
@@ -307,7 +312,11 @@ export default function FixHistoryPage() {
               <FixTable fixes={shown} sort={sort} onSort={onSort} grouped={grouped} onOpen={setSelected}
                 selectedId={selected?.id} showFixedBy={isApprover} picked={isApprover ? pickApi : null} />
             ) : (
-              <div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-body">No fixes match these filters.</div>
+              <div className="card py-10 text-center">
+                <p className="text-sm font-semibold text-ink m-0">No fixes match these filters</p>
+                <p className="text-xs text-body mt-1 mb-0">Try a wider date range or another status.</p>
+                <button type="button" onClick={() => setFilters(NO_FILTERS)} className="mt-2 text-xs font-semibold text-teal hover:underline">Clear filters</button>
+              </div>
             )}
           </>}
         </>}

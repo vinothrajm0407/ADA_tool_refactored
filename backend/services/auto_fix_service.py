@@ -50,7 +50,7 @@ RULES_WITH_FALLBACK = {
     "aria-command-name", "aria-hidden-focus", "aria-roles", "aria-required-parent",
     "aria-required-attr", "aria-valid-attr-value", "aria-allowed-attr",
     "frame-title", "meta-viewport", "select-name", "autocomplete-valid", "list",
-    "definition-list", "object-alt",
+    "definition-list", "object-alt", "label-content-name-mismatch",
 }
 
 # Falsy (so existing `if not patch:` callers keep working unchanged) but
@@ -765,6 +765,14 @@ def locate_source(repo_dir: Path, node_html: str, rule_id: str | None = None,
         result, ambiguous = _try_candidate(repo_dir, pattern, SOURCE_EXTENSIONS, score, label, chain, page_hint)
         if result:
             return result
+        if ambiguous and open_tag:
+            # A shared class (4 footer buttons all class="tiny", told apart only by
+            # aria-label) is ambiguous, but the element's whole opening tag, class
+            # included, often is unique. Same element, not a weaker signal (2026-12-09).
+            result, _ = _try_candidate(repo_dir, _ws_flexible(open_tag.group(0)), SOURCE_EXTENSIONS, score,
+                                       "exact opening tag", chain, page_hint)
+            if result:
+                return result
         if ambiguous:
             deterministic = _disambiguate_by_missing_name(repo_dir, rule_id, ambiguous)
             if deterministic:
@@ -816,9 +824,43 @@ def _generation_config(max_output_tokens: int) -> dict:
     so switching GEMINI_MODEL to a lite variant (e.g. for its separate,
     higher free-tier quota bucket) doesn't break every Gemini call outright."""
     config = {"maxOutputTokens": max_output_tokens}
-    if "lite" not in Config.GEMINI_MODEL.lower():
+    if "lite" not in Config.GEMINI_MODEL.lower():  # dropped again in _gemini_request for a lite fallback
         config["thinkingConfig"] = {"thinkingBudget": 0}
     return config
+
+
+_PRIMARY_OUT_UNTIL = 0.0  # GEMINI_MODEL's quota ran out: use the fallback model until then
+_FALLBACK_SECONDS = 3600  # ponytail: a fixed hour, not Google's real reset time (midnight Pacific)
+
+
+def _gemini_request(payload: bytes) -> tuple[str, urllib.request.Request]:
+    """The model to use now and its request. Lite models reject thinkingConfig
+    (400), so it is dropped when the fallback is a lite model."""
+    model = Config.GEMINI_MODEL
+    if time.time() < _PRIMARY_OUT_UNTIL and Config.GEMINI_FALLBACK_MODEL:
+        model = Config.GEMINI_FALLBACK_MODEL
+    if "lite" in model.lower():
+        body = json.loads(payload)
+        (body.get("generationConfig") or {}).pop("thinkingConfig", None)
+        payload = json.dumps(body).encode()
+    return model, urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        f"?key={Config.GEMINI_API_KEY}",
+        data=payload, headers={"content-type": "application/json"}, method="POST",
+    )
+
+
+def _switch_to_fallback(model: str, error: Exception) -> bool:
+    """On a 429 from the main model, use the fallback for the next hour.
+    True if it switched (so the caller retries at once)."""
+    global _PRIMARY_OUT_UNTIL
+    fallback = Config.GEMINI_FALLBACK_MODEL
+    if (getattr(error, "code", None) != 429 or model != Config.GEMINI_MODEL
+            or not fallback or fallback == model):
+        return False
+    _PRIMARY_OUT_UNTIL = time.time() + _FALLBACK_SECONDS
+    logger.warning("Gemini %s hit its limit (HTTP 429): using %s for the next hour", model, fallback)
+    return True
 
 
 def _gemini_call(payload: bytes, timeout: int, label: str) -> str | None:
@@ -833,13 +875,7 @@ def _gemini_call(payload: bytes, timeout: int, label: str) -> str | None:
     last_error: Exception | None = None
     max_attempts = 5
     for attempt in range(max_attempts):
-        req = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{Config.GEMINI_MODEL}:generateContent"
-            f"?key={Config.GEMINI_API_KEY}",
-            data=payload,
-            headers={"content-type": "application/json"},
-            method="POST",
-        )
+        model, req = _gemini_request(payload)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 result = json.loads(resp.read())
@@ -863,6 +899,8 @@ def _gemini_call(payload: bytes, timeout: int, label: str) -> str | None:
             break
         except urllib.error.HTTPError as e:
             last_error = e
+            if _switch_to_fallback(model, e):
+                continue
             if e.code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
                 logger.warning("Gemini %s request failed (HTTP %s), retrying (%d/%d)…", label, e.code, attempt + 1, max_attempts - 1)
                 time.sleep(min(1.5 * (attempt + 1), 6))
@@ -1436,8 +1474,18 @@ def _href_derived_label(html: str) -> str | None:
     return label if label and label.lower() not in _MEANINGLESS_WORDS else None
 
 
+def _name_attr_label(html: str) -> str | None:
+    """A form control's name= ("sort" -> "Sort"): a select's text is its option
+    list, never a label (that gave aria-label="Featured Price: low…", 2026-12-09)."""
+    m = re.match(r'<(?:select|input|textarea)\b[^>]*?\bname="([^"]+)"', html)
+    label = _humanize_slug(m.group(1)) if m else None
+    return label if label and label.lower() not in _MEANINGLESS_WORDS else None
+
+
 def _text_derived_label(html: str) -> str | None:
-    text = re.sub(r"<[^>]+>", "", html).strip()
+    if re.match(r"<select\b", html):
+        return None
+    text = " ".join(re.sub(r"<[^>]+>", " ", html).split())
     return text if len(text) >= 2 else None
 
 
@@ -1456,6 +1504,7 @@ def _infer_accessible_name(html: str, last_resort: str) -> tuple[str, str]:
         (_component_derived_label(html), "component name"),
         (_class_or_id_derived_label(html), "id/class"),
         (_href_derived_label(html), "href"),
+        (_name_attr_label(html), "name attribute"),
         (_text_derived_label(html), "text content"),
     ):
         if label:
@@ -1832,6 +1881,26 @@ def _fallback_patch(rule: dict, node: dict, file_content: str, line_no: int | No
         after = f'{attr}="false"'
         return _finalize_patch(file_content, fm.start(), before, after)
 
+    if rule_id == "label-content-name-mismatch":
+        # WCAG 2.5.3: the accessible name must contain the visible text, ideally
+        # first. <button aria-label="Instagram">IG</button> -> aria-label="IG Instagram".
+        # Gemini rewrote whole lines here and mislabelled "X" as "Close X" (2026-12-09).
+        open_tag = re.match(r"<[^>]*>", html)
+        lm = open_tag and re.search(r'\baria-label="([^"]*)"', open_tag.group(0))
+        if not lm:
+            return None
+        visible = " ".join(re.sub(r"<[^>]+>", " ", html[open_tag.end():]).split())
+        if not visible:
+            return None
+        if visible.lower() in lm.group(1).lower():
+            return ALREADY_FIXED
+        fm = _pick_match_by_line(list(_ws_flexible(open_tag.group(0)).finditer(file_content)), file_content, line_no)
+        if not fm:
+            return None
+        before = fm.group(0)
+        after = before.replace(lm.group(0), f'aria-label="{visible} {lm.group(1)}"', 1)
+        return _finalize_patch(file_content, fm.start(), before, after)
+
     if rule_id == "aria-allowed-attr":
         # An ARIA attribute not permitted on this element's implicit role
         # (aria-checked on a plain <img>). No fix can guess a *replacement*
@@ -1891,6 +1960,9 @@ def _fallback_patch(rule: dict, node: dict, file_content: str, line_no: int | No
             host = re.sub(r"^www\.", "", host).split(".")[0]
             if host:
                 title_text = f"Embedded content from {_humanize_slug(host)}"
+            else:  # same-site page: its file name says what it is (winter-collection.html -> "Winter collection")
+                page = re.sub(r"\.\w+$", "", src_match.group(1).split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1])
+                title_text = _humanize_slug(page) or title_text
         pattern = re.compile(r"<iframe([^>]*?)(/?)>")
         matches = [m for m in pattern.finditer(file_content) if "title=" not in m.group(1)]
         m = _pick_match_by_line(matches, file_content, line_no)
@@ -1939,8 +2011,13 @@ def generate_patch(rule: dict, node: dict, file_content: str, line_no: int | Non
     """
     rule_id = rule.get("id", "unknown")
     if rule_id in RULES_WITH_FALLBACK:
-        return _fallback_patch(rule, node, file_content, line_no)
-    if not Config.GEMINI_API_KEY:
+        patch = _fallback_patch(rule, node, file_content, line_no)
+        if patch or patch is ALREADY_FIXED or not Config.GEMINI_API_KEY:
+            return patch
+        # The built-in pattern didn't match this markup (multi-line tag, other
+        # attributes...): let Gemini try. Safe: every fix is a PR a person reviews
+        # (is_auto_merge_eligible is always False), 2026-12-09.
+    elif not Config.GEMINI_API_KEY:
         return None
 
     context = file_content
@@ -1989,8 +2066,34 @@ The "before" value MUST be an exact substring of the file content given above �
             return None  # _gemini_call already retried transport/empty failures
         patch = _parse_gemini_json(text)
         if patch and patch.get("before") and patch.get("after"):
-            return {"before": patch["before"], "after": patch["after"]}
+            return _anchor_ai_patch(file_content, patch["before"], patch["after"], line_no) or {
+                "before": patch["before"], "after": patch["after"]}  # validate_patch then says why it failed
     return None
+
+
+def _anchor_ai_patch(file_content: str, before: str, after: str, line_no: int | None) -> dict | None:
+    """The AI's copy of the original lines is often slightly off (different
+    spacing or indentation), or picks lines that appear more than once (two
+    identical buttons). Find the real text in the file with spacing ignored,
+    take the copy nearest the located line, and widen it until unique.
+    None when it can't be pinned down safely."""
+    if file_content.count(before) == 1:
+        return {"before": before, "after": after}
+    words = before.split()
+    if not words:
+        return None
+    spans = [m.span() for m in re.finditer(r"\s+".join(map(re.escape, words)), file_content)]
+    if len(spans) > 1:
+        if line_no is None:
+            return None
+        dist = lambda span: abs(file_content.count("\n", 0, span[0]) + 1 - line_no)
+        spans.sort(key=dist)
+        if dist(spans[0]) == dist(spans[1]):
+            return None  # two copies equally close: can't tell which one
+    if not spans:
+        return None
+    start, end = spans[0]
+    return _widen_until_unique(file_content, start, file_content[start:end], after)
 
 
 # Conventional root-component locations, checked in order — first one that
@@ -2066,13 +2169,7 @@ Respond with ONLY the complete, corrected file content — no markdown fences, n
     # merge_pull_request's retry loop above, for a different flaky-network symptom.
     attempts = 3
     for attempt in range(attempts):
-        req = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{Config.GEMINI_MODEL}:generateContent"
-            f"?key={Config.GEMINI_API_KEY}",
-            data=payload,
-            headers={"content-type": "application/json"},
-            method="POST",
-        )
+        model, req = _gemini_request(payload)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 result = json.loads(resp.read())
@@ -2089,11 +2186,28 @@ Respond with ONLY the complete, corrected file content — no markdown fences, n
                                candidate.get("finishReason"), len(text), len(file_content.strip()))
                 return None
             return text
-        except Exception:
+        except Exception as e:
+            if _switch_to_fallback(model, e):
+                continue
             if attempt == attempts - 1:
                 logger.exception("Auto-fix insertion-patch generation failed")
                 return None
     return None
+
+
+def patch_problem(file_content: str, before: str, after: str) -> str:
+    """Plain reason a patch failed validate_patch, for the person reading the result."""
+    if not before or not after:
+        reason = "The AI's answer was incomplete"
+    elif file_content.count(before) == 0:
+        reason = "The AI's change didn't match the code in the file (it altered the original lines when copying them)"
+    elif file_content.count(before) > 1:
+        reason = "The code the AI picked appears more than once in the file, so it wasn't safe to tell which copy to change"
+    elif after == before:
+        reason = "The AI suggested no actual change"
+    else:
+        reason = "The AI's change was far bigger than this issue needs, so it wasn't applied"
+    return reason + ". Try Auto Fix again, or fix it by hand using the steps under the issue"
 
 
 def validate_patch(file_content: str, before: str, after: str) -> bool:
@@ -2748,7 +2862,8 @@ def _pr_call(provider: str, token: str):
             "Content-Type": "application/json"}
 
     def call(url, method, payload, headers=auth):
-        req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method=method)
+        data = None if payload is None else json.dumps(payload).encode()
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
         with urllib.request.urlopen(req, timeout=15) as resp:
             return json.loads(resp.read() or b"{}")
 
@@ -2800,7 +2915,13 @@ def approve_pull_request(repo_url: str, token: str, pr_number: int, provider: st
         elif provider == "bitbucket":
             call(f"https://api.bitbucket.org/2.0/repositories/{path}/pullrequests/{pr_number}/approve", "POST", {})
         elif provider == "azure":
-            return False, "Azure DevOps approvals are recorded in the tool only"  # ponytail: needs the reviewer's id lookup
+            # A reviewer vote needs the token owner's id: connectionData names it.
+            org, project, repo = path.split("/")
+            me = call(f"https://dev.azure.com/{org}/_apis/connectionData", "GET", None, _az)["authenticatedUser"]["id"]
+            call(f"https://dev.azure.com/{org}/{project}/_apis/git/repositories/{repo}/pullrequests/{pr_number}"
+                 f"/reviewers/{me}?api-version=7.1", "PUT", {"vote": 10}, _az)
+            if note:
+                comment_on_pull_request(repo_url, token, pr_number, provider, note)
         else:
             call(f"https://api.github.com/repos/{path}/pulls/{pr_number}/reviews", "POST",
                  {"event": "APPROVE", "body": note or "Approved in ADA Auto-Fix review."}, gh)
@@ -2978,7 +3099,10 @@ def run_auto_fix(link: dict, page_url: str, rule: dict, node: dict, find_duplica
             if not patch:
                 rule_id = rule.get("id")
                 if rule_id in RULES_WITH_FALLBACK:
-                    detail = "Built-in fallback fix didn't match this violation's markup"
+                    detail = ("Couldn't write a safe code change: this element is written in an unusual way in the "
+                              "source (spread over lines, built by a script, or different from the live page). "
+                              "Fix it by hand using the steps under the issue"
+                              + ("" if Config.GEMINI_API_KEY else " (adding a GEMINI_API_KEY lets AI try these too)"))
                 elif not Config.GEMINI_API_KEY:
                     detail = "No GEMINI_API_KEY configured — this rule has no built-in fallback fix without one"
                 else:
@@ -2988,7 +3112,7 @@ def run_auto_fix(link: dict, page_url: str, rule: dict, node: dict, find_duplica
             step("Generate fix", True)
 
             if not validate_patch(file_content, patch["before"], patch["after"]):
-                step("Validate patch", False, "Patch did not validate against the source file")
+                step("Validate patch", False, patch_problem(file_content, patch["before"], patch["after"]))
                 return {"status": "failed", "steps": steps, "error": steps[-1]["detail"]}
             step("Validate patch", True)
             patch_signature = hashlib.sha256("\n".join((file_path, patch["before"], patch["after"])).encode()).hexdigest()[:32]
@@ -3216,6 +3340,7 @@ def _run_batch(link: dict, page_url: str, pairs: list[tuple[dict, dict]], find_d
 
         node_results: list[dict] = []
         applied: list[dict] = []
+        patched_lines: set[tuple[str, int]] = set()
         duplicate_of = None
 
         for rule, node, node_page in pairs:
@@ -3233,6 +3358,16 @@ def _run_batch(link: dict, page_url: str, pairs: list[tuple[dict, dict]], find_d
 
             full_path = repo_dir / file_path
             file_content = full_path.read_text(encoding="utf-8")
+            # Several elements on one line (4 footer buttons): Gemini rewrites the
+            # whole line, so the first patch usually fixes them all, and asking
+            # again per element flip-flopped (each call undid the last). If an
+            # earlier patch here already changed this element's tag, it's covered.
+            open_tag = re.match(r"<[^>]*>", node_html)
+            if ((file_path, line_no) in patched_lines and open_tag
+                    and not _ws_flexible(open_tag.group(0)).search(file_content)):
+                node_results.append({"rule_id": rule_id, "status": "patched", "file_path": file_path,
+                                     "line_no": line_no, "covered": True})
+                continue
             patch = generate_patch(rule, node, file_content, line_no, file_path)
 
             if patch is ALREADY_FIXED:
@@ -3240,7 +3375,10 @@ def _run_batch(link: dict, page_url: str, pairs: list[tuple[dict, dict]], find_d
                 continue
             if not patch:
                 if rule_id in RULES_WITH_FALLBACK:
-                    detail = "Built-in fallback fix didn't match this violation's markup"
+                    detail = ("Couldn't write a safe code change: this element is written in an unusual way in the "
+                              "source (spread over lines, built by a script, or different from the live page). "
+                              "Fix it by hand using the steps under the issue"
+                              + ("" if Config.GEMINI_API_KEY else " (adding a GEMINI_API_KEY lets AI try these too)"))
                 elif not Config.GEMINI_API_KEY:
                     detail = "No GEMINI_API_KEY configured — this rule has no built-in fallback fix without one"
                 else:
@@ -3248,7 +3386,8 @@ def _run_batch(link: dict, page_url: str, pairs: list[tuple[dict, dict]], find_d
                 node_results.append({"rule_id": rule_id, "status": "failed", "error": detail})
                 continue
             if not validate_patch(file_content, patch["before"], patch["after"]):
-                node_results.append({"rule_id": rule_id, "status": "failed", "error": "Patch did not validate against the source file"})
+                node_results.append({"rule_id": rule_id, "status": "failed",
+                                     "error": patch_problem(file_content, patch["before"], patch["after"])})
                 continue
 
             # Different elements can share one root cause (e.g. several links styled by
@@ -3261,6 +3400,7 @@ def _run_batch(link: dict, page_url: str, pairs: list[tuple[dict, dict]], find_d
                 continue
 
             full_path.write_text(file_content.replace(patch["before"], patch["after"], 1), encoding="utf-8")
+            patched_lines.add((file_path, line_no))
             node_results.append({"rule_id": rule_id, "status": "patched", "file_path": file_path, "line_no": line_no, "patch_signature": patch_signature})
             applied.append({"file_path": file_path, "line_no": line_no, "patch": patch, "node": node, "rule": rule,
                             "page_url": node_page, "result": node_results[-1]})

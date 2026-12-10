@@ -20,6 +20,9 @@ import {
   LockOpen,
   Wand2,
   ExternalLink,
+  Clock,
+  XCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { useAutoFixSupport, autoFixUnavailableReason } from '../utils/autoFixSupport';
 import { coveredFix, remainingFixable } from '../utils/fixState';
@@ -27,7 +30,6 @@ import SendReportModal from '../components/integrations/SendReportModal';
 import { useApp } from '../context/AppContext';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import MetricCard from '../components/ui/MetricCard';
-import { ChartCard } from '../components/ui/ChartCard';
 import DetailsDrawer from '../components/ui/DetailsDrawer';
 import CrawlIntelPanel from '../components/crawl/CrawlIntelPanel';
 import RootCausesPanel from '../components/crawl/RootCausesPanel';
@@ -37,9 +39,11 @@ import CrawlAISummaryPanel from '../components/crawl/CrawlAISummaryPanel';
 import PageTrendsPanel from '../components/crawl/PageTrendsPanel';
 import LoginComparePanel from '../components/crawl/LoginComparePanel';
 import ScoreRing from '../components/ui/ScoreRing';
+import { nsScoreGradeInfo } from '../components/newscan/scanUtils';
 
 
-const HERO_BTN = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold border border-solid border-white/20 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60';
+// 70+ passes, 50+ fair: the same bands as Audit History and the dashboard.
+const scoreHex = (s) => (s >= 70 ? '#16a34a' : s >= 50 ? '#d97706' : '#dc2626');
 
 const FILTERS = [
   { id: 'all',    label: 'All' },
@@ -57,16 +61,16 @@ const SECTIONS = {
 function SectionCompare({ pages, active, onPick, finished }) {
   const unsorted = pages.filter((p) => !p.section && p._status === 'Failed').length;
   return (
-    <section className="card p-6" aria-labelledby="section-compare-title">
-      <h3 id="section-compare-title" className="text-lg font-heading font-bold text-ink leading-snug m-0">Public vs members-only pages</h3>
-      <p className="text-sm text-body mt-1 mb-4">This crawl logged in. Every page was checked: can a visitor open it too? Click a side to show only its pages below.</p>
+    <section className="card p-4" aria-labelledby="section-compare-title">
+      <h2 id="section-compare-title" className="text-base font-heading font-semibold text-ink leading-snug m-0">Public vs members-only pages</h2>
+      <p className="text-xs text-body mt-0.5 mb-3">This crawl logged in. Every page was checked: can a visitor open it too? Click a side to show only its pages below.</p>
       {finished && !pages.some((p) => p.section === 'after_login') && pages.some((p) => p.section) && (
-        <p role="note" className="text-sm text-ink bg-amber/10 rounded-xl px-4 py-3 mb-4">
+        <p role="note" className="text-xs text-ink bg-amber/10 rounded-lg px-3 py-2 mb-3">
           The login worked, but no members-only pages were found — every page this crawl reached is public. To scan the
           members area, start the crawl from a page inside it (for example the account or dashboard URL).
         </p>
       )}
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid sm:grid-cols-2 gap-3">
         {Object.entries(SECTIONS).map(([id, { label, Icon, hint }]) => {
           const group = pages.filter((p) => p.section === id);
           const violations = group.reduce((n, p) => n + p._violations, 0);
@@ -74,12 +78,12 @@ function SectionCompare({ pages, active, onPick, finished }) {
           const withIssues = group.filter((p) => p._violations > 0).length;
           return (
             <button key={id} type="button" onClick={() => onPick(active === id ? 'all' : id)} aria-pressed={active === id}
-              className={`text-left rounded-2xl border-2 border-solid p-5 transition-colors cursor-pointer bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal ${active === id ? 'border-teal' : 'border-gray-100 hover:border-gray-200'}`}>
-              <span className="inline-flex items-center gap-2 font-heading font-semibold text-ink"><Icon size={16} aria-hidden="true" /> {label}</span>
+              className={`text-left rounded-xl border border-solid p-3 transition-colors cursor-pointer bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 ${active === id ? 'border-teal ring-1 ring-teal' : 'border-gray-200 hover:border-gray-300'}`}>
+              <span className="inline-flex items-center gap-2 font-heading font-semibold text-sm text-ink"><Icon size={15} aria-hidden="true" /> {label}</span>
               <span className="block text-xs text-body mt-1">{hint}</span>
-              <span className="grid grid-cols-4 gap-2 mt-4 text-center">
+              <span className="grid grid-cols-4 gap-2 mt-3 text-center">
                 {[[group.length, 'Pages'], [avg ?? '—', 'Avg score'], [violations, 'Violations'], [withIssues, 'With issues']].map(([v, l]) => (
-                  <span key={l}><span className="block font-heading font-bold text-2xl text-ink tabular-nums">{v}</span><span className="block text-[11px] text-body">{l}</span></span>
+                  <span key={l}><span className="block font-heading font-bold text-xl text-ink tabular-nums">{v}</span><span className="block text-[11px] text-body">{l}</span></span>
                 ))}
               </span>
             </button>
@@ -95,19 +99,36 @@ function SectionCompare({ pages, active, onPick, finished }) {
   );
 }
 
+// Same grade letters as a page scan (nsScoreGradeInfo), with crawl-wide advice.
 function verdictFor(score) {
-  return score >= 80 ? { label: 'Good', text: 'Most pages pass. Keep an eye on new pages.' }
-    : score >= 60 ? { label: 'Fair', text: 'Some pages have real barriers — start with the worst ones.' }
-    : { label: 'Needs work', text: 'Many pages fail. Start with the pages listed under "Fix these first".' };
+  const { grade } = nsScoreGradeInfo(score);
+  const text = grade <= 'B' ? 'Most pages pass. Keep an eye on new pages.'
+    : grade <= 'D' ? 'Some pages have real barriers. Start with the worst ones.'
+    : 'Many pages fail. Start with the pages listed under "Fix these first".';
+  return { label: `Grade ${grade}`, text };
 }
 
-function StatTile({ value, label, sub }) {
+function StatTile({ value, label, sub, tone = 'text-ink' }) {
   return (
-    <div className="rounded-xl bg-white px-4 py-4 text-center shadow-sm">
-      <p className={`font-heading font-bold leading-none m-0 tabular-nums text-ink ${String(value).length > 5 ? 'text-2xl' : 'text-3xl'}`}>{value}</p>
-      <p className="text-xs text-body mt-1.5 mb-0 font-medium">{label}</p>
-      {sub && <p className="text-[10.5px] text-body/80 mt-0.5 mb-0">{sub}</p>}
+    <div className="min-w-[84px] rounded-lg border border-solid border-gray-200 bg-white px-3 py-1.5">
+      <p className={`font-heading font-bold text-xl leading-none m-0 tabular-nums ${tone}`}>{value}</p>
+      <p className="text-xs text-body mt-1 mb-0">{label}</p>
+      {sub && <p className="text-[11px] text-body mt-0.5 mb-0">{sub}</p>}
     </div>
+  );
+}
+
+// A card with the compact AccessZen header row (title, optional hint/action).
+function Panel({ title, hint, action, children, className = '', id }) {
+  return (
+    <section className={`card ${className}`} aria-labelledby={id}>
+      <div className="flex items-center gap-2 px-4 pt-3 pb-2 flex-wrap">
+        <h2 id={id} className="font-heading font-semibold text-base text-ink m-0">{title}</h2>
+        {hint && <span className="text-xs text-body truncate">{hint}</span>}
+        {action && <div className="ml-auto shrink-0">{action}</div>}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -168,12 +189,12 @@ function PageFixButton({ crawlId, page, summary, support, onDone }) {
       {(running || remaining > 0) && (
         <button type="button" onClick={run} disabled={running}
           title="Fix every auto-fixable issue on this page in one pull request (takes a few minutes)"
-          className="text-[11.5px] font-semibold text-teal border border-solid border-teal/40 rounded-md px-2 py-1 bg-white hover:bg-teal/5 inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-60 cursor-pointer">
+          className="h-7 text-xs font-semibold text-teal-800 border border-solid border-teal/40 rounded-md px-2 bg-white hover:bg-teal/5 inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40">
           {running ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
           {running ? 'Fixing… (a few minutes)' : `Fix ${remaining}${prs.length ? ' more' : ''}`}
         </button>
       )}
-      {error && <span role="alert" className="text-[10.5px] text-coral max-w-[220px] text-right">{error}</span>}
+      {error && <span role="alert" className="text-[11px] text-coral-700 max-w-[220px] text-right">{error}</span>}
     </span>
   );
 }
@@ -251,35 +272,27 @@ function exportCSV(pages) {
 function SortableHeader({ label, sortKey: key, currentSort, currentDir, onSort }) {
   const active = currentSort === key;
   return (
-    <th
-      className="px-4 py-3 text-left text-xs font-semibold text-body uppercase tracking-wide cursor-pointer select-none whitespace-nowrap"
-      onClick={() => onSort(key)}
-    >
-      <span className="inline-flex items-center gap-1">
+    <th scope="col" aria-sort={active ? (currentDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        onClick={() => onSort(key)}
+        style={{ color: 'inherit', font: 'inherit' }}
+        className="inline-flex items-center gap-1 bg-transparent border-0 p-0 uppercase tracking-wider cursor-pointer hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 rounded"
+      >
         {label}
-        <ArrowUpDown
-          size={13}
-          className={active ?'text-teal':'text-gray-300'}
-        />
-      </span>
+        <ArrowUpDown size={12} className={active ? 'text-teal' : 'text-gray-400'} aria-hidden="true" />
+      </button>
     </th>
   );
 }
 
 function ScoreMiniBar({ score }) {
-  const colour =
-    score >= 80 ? '#0F766E' : score >= 60 ? '#F59E0B' : '#E76F51';
   return (
     <div className="flex items-center gap-2 min-w-[80px]">
       <div className="flex-1 h-1.5 rounded-full bg-gray-200 overflow-hidden">
-        <div
-          className="h-full rounded-full transition-all"
-          style={{ width: `${score}%`, backgroundColor: colour }}
-        />
+        <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: scoreHex(score) }} />
       </div>
-      <span className="text-xs font-semibold text-ink w-7 text-right">
-        {score}
-      </span>
+      <span className="text-xs font-semibold text-ink w-7 text-right tabular-nums">{score}</span>
     </div>
   );
 }
@@ -287,10 +300,10 @@ function ScoreMiniBar({ score }) {
 // One labelled row of filter buttons; exactly one is selected.
 function FilterGroup({ label, options, value, onChange }) {
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Filter by ${label.toLowerCase()}`}>
-      <span className="w-16 text-[11px] font-semibold uppercase tracking-widest text-body">{label}</span>
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Filter by ${label.toLowerCase()}`}>
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-body">{label}</span>
       {options.map((o) => (
-        <FilterPill key={o.id} label={`${o.label} · ${o.count}`} active={value === o.id} onClick={() => onChange(o.id)} />
+        <FilterPill key={o.id} label={`${o.label} ${o.count}`} active={value === o.id} onClick={() => onChange(o.id)} />
       ))}
     </div>
   );
@@ -302,10 +315,8 @@ function FilterPill({ label, active, onClick }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-        active
-          ? 'bg-teal text-white'
-          :'bg-gray-100 text-body hover:bg-gray-200'
+      className={`inline-flex items-center h-7 px-3 rounded-full border border-solid text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 ${
+        active ? 'bg-ink text-white border-ink' : 'bg-white text-ink border-gray-300 hover:border-gray-400'
       }`}
     >
       {label}
@@ -315,22 +326,50 @@ function FilterPill({ label, active, onClick }) {
 
 // Task 5: Top Violating Pages — clickable ranked table replacing the old bar chart
 // One page's fix status on its row: merged, waiting for approval, failed.
+const STATUS_PILL = 'inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold whitespace-nowrap';
+
 function RowFixStatus({ fixes }) {
   const all = Object.values(fixes || {});
   const merged = all.filter((f) => f.pr_state === 'merged').length;
   const open = [...new Set(all.filter((f) => coveredFix(f) && f.pr_state === 'open').map((f) => f.pr_url))];
   const failed = all.filter((f) => f.status === 'failed' && !f.pr_url).length;
   if (!merged && !open.length && !failed) return null;
+  const prNo = (u) => u.split('/').pop();
+  const waiting = 'bg-amber/10 text-amber-800 hover:bg-amber/20';
   return (
-    <span className="text-[11px] flex flex-wrap gap-x-2.5 justify-end">
-      {merged > 0 && <span className="text-sage font-semibold">✓ {merged} merged</span>}
-      {open.map((u) => (
-        <a key={u} href={u} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-          className="text-amber font-semibold hover:underline inline-flex items-center gap-0.5" title="Waiting for an Approver in Fix History">
-          ⏳ PR #{u.split('/').pop()} waiting approval <ExternalLink size={9} />
+    <span className="flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+      {merged > 0 && (
+        <span className={`${STATUS_PILL} bg-sage/10 text-sage-700`}><CheckCircle size={12} aria-hidden="true" /> {merged} merged</span>
+      )}
+      {open.length === 1 && (
+        <a href={open[0]} target="_blank" rel="noopener noreferrer" title="Waiting for an Approver in Fix History"
+          className={`${STATUS_PILL} ${waiting} no-underline`}>
+          <Clock size={12} aria-hidden="true" /> PR #{prNo(open[0])} waiting <ExternalLink size={10} aria-hidden="true" />
         </a>
-      ))}
-      {failed > 0 && <span className="text-coral font-semibold" title="Open the page to see why">✗ {failed} failed</span>}
+      )}
+      {open.length > 1 && (
+        <details className="relative">
+          <summary className={`${STATUS_PILL} ${waiting} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
+            title="Waiting for an Approver in Fix History">
+            <Clock size={12} aria-hidden="true" /> {open.length} PRs waiting <ChevronDown size={11} aria-hidden="true" />
+          </summary>
+          <ul className="absolute right-0 top-7 z-20 m-0 p-1 list-none min-w-[170px] rounded-lg border border-solid border-gray-200 bg-white shadow-pop">
+            {open.map((u) => (
+              <li key={u}>
+                <a href={u} target="_blank" rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2 px-2 h-8 rounded-md text-xs font-medium text-ink no-underline hover:bg-gray-50">
+                  PR #{prNo(u)} <span className="inline-flex items-center gap-1 text-[11px] text-amber-800">waiting <ExternalLink size={10} aria-hidden="true" /></span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {failed > 0 && (
+        <span className={`${STATUS_PILL} bg-coral/10 text-coral-700`} title="Open the page to see why">
+          <XCircle size={12} aria-hidden="true" /> {failed} failed
+        </span>
+      )}
     </span>
   );
 }
@@ -345,12 +384,12 @@ function FixProgress({ summary }) {
   const waiting = fixes.filter((f) => coveredFix(f) && f.pr_state === 'open').length;
   const pct = total ? Math.round((merged / total) * 100) : 0;
   return (
-    <div className="mb-3">
-      <div className="flex items-center justify-between text-[12px] mb-1.5">
+    <div className="px-4 pb-2">
+      <div className="flex items-center justify-between text-xs mb-1.5">
         <span className="text-ink"><b>{merged} of {total}</b> issues fixed</span>
         <span className="text-body">{waiting} waiting for approval</span>
       </div>
-      <div className="flex h-2 rounded-full overflow-hidden bg-gray-100" role="img" aria-label={`${merged} of ${total} issues fixed, ${waiting} waiting for approval`}>
+      <div className="flex h-1.5 rounded-full overflow-hidden bg-gray-100" role="img" aria-label={`${merged} of ${total} issues fixed, ${waiting} waiting for approval`}>
         <div style={{ width: `${pct}%` }} className="bg-sage" />
         <div style={{ width: `${total ? Math.round((waiting / total) * 100) : 0}%` }} className="bg-amber/60" />
       </div>
@@ -361,26 +400,26 @@ function FixProgress({ summary }) {
 function TopViolatingTable({ pages, onRowClick, crawlId, support, onFixed }) {
   if (pages.length === 0) {
     return (
-      <div className="flex items-center justify-center h-48 text-body text-sm">
+      <div className="px-4 py-6 text-center text-body text-sm">
         No violations found across scanned pages
       </div>
     );
   }
   const max = pages[0]?.violations ?? 1;
   return (
-    <div className="divide-y divide-gray-50">
+    <div className="divide-y divide-gray-100 border-0 border-t border-solid border-gray-100">
       {pages.map((p, idx) => {
         const pct = max > 0 ? Math.round((p.violations / max) * 100) : 0;
-        const scoreColor = p._score >= 80 ? '#0F766E' : p._score >= 60 ? '#F59E0B' : '#E76F51';
+        const scoreColor = scoreHex(p._score);
         const s = p._summary;
         return (
           <div key={p.url} className="flex items-center gap-3 pr-4 hover:bg-gray-50 transition-colors">
           <button
             type="button"
             onClick={() => onRowClick && onRowClick(p)}
-            className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-3 text-left bg-transparent border-0 cursor-pointer"
+            className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-2.5 text-left bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal/40"
           >
-            <span className="text-[11px] font-mono text-body w-5 flex-shrink-0">
+            <span className="text-[11px] font-mono text-body w-6 flex-shrink-0">
               #{idx + 1}
             </span>
             <div className="flex-1 min-w-0">
@@ -389,14 +428,14 @@ function TopViolatingTable({ pages, onRowClick, crawlId, support, onFixed }) {
               </p>
               {s && (
                 <p className="text-[11px] text-body m-0 mt-0.5 flex flex-wrap gap-x-2">
-                  {s.critical > 0 && <span className="font-semibold text-coral">{s.critical} critical</span>}
-                  {s.serious > 0 && <span className="font-semibold text-amber">{s.serious} serious</span>}
+                  {s.critical > 0 && <span className="font-semibold text-coral-700">{s.critical} critical</span>}
+                  {s.serious > 0 && <span className="font-semibold text-amber-800">{s.serious} serious</span>}
                   {s.moderate + s.minor > 0 && <span>{s.moderate + s.minor} moderate/minor</span>}
                   <span>· {s.elements} element{s.elements === 1 ? '' : 's'}</span>
                 </p>
               )}
               <div className="mt-1 h-1 rounded-full bg-gray-100 overflow-hidden">
-                <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: '#E76F51', opacity: 0.5 }} />
+                <div className="h-full rounded-full bg-coral/60" style={{ width: `${pct}%` }} />
               </div>
             </div>
             {p._score != null && (
@@ -405,12 +444,12 @@ function TopViolatingTable({ pages, onRowClick, crawlId, support, onFixed }) {
               </span>
             )}
             <span className="text-[11px] text-body flex-shrink-0 w-20 text-right whitespace-nowrap">
-              <strong className="text-sm font-bold text-coral">{p.violations}</strong> {p.violations === 1 ? 'issue' : 'issues'}
+              <strong className="text-sm font-bold text-coral-700">{p.violations}</strong> {p.violations === 1 ? 'issue' : 'issues'}
             </span>
-            <ChevronRight size={14} className="text-body flex-shrink-0"/>
+            <ChevronRight size={14} className="text-gray-500 flex-shrink-0" aria-hidden="true" />
           </button>
           {/* fixed-width column so status and buttons line up row to row */}
-          <div className="w-[230px] shrink-0 flex flex-col items-end gap-1 py-2">
+          <div className="w-[320px] shrink-0 flex items-center justify-end gap-2 py-2">
             {s && <RowFixStatus fixes={s.fixes} />}
             {s && p._page?.id != null && (
               <PageFixButton crawlId={crawlId} page={p._page} summary={s} support={support} onDone={onFixed} />
@@ -446,6 +485,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
   const [polling, setPolling] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [drawerViolations, setDrawerViolations] = useState(null);
+  const [drawerAssistive, setDrawerAssistive] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [reCrawlPassword, setReCrawlPassword] = useState(null); // null = prompt closed
@@ -458,6 +498,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
   const [reCrawlLoading, setReCrawlLoading] = useState(false);
   const [stopLoading, setStopLoading] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [insightTab, setInsightTab] = useState('severity');
 
   const [summary, setSummary] = useState({}); // url -> {critical, serious, ..., elements, fixable}
   const support = useAutoFixSupport();
@@ -542,6 +583,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
   async function handleRowClick(page) {
     setSelectedRow(page);
     setDrawerViolations(null);
+    setDrawerAssistive(null);
     setDrawerLoading(true);
 
     // Crawled pages keep their own stored result (scan_history_id is empty for them).
@@ -551,6 +593,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
         const data = await res.json();
         const violations = data.ok && data.result?.axeResult?.violations;
         setDrawerViolations(Array.isArray(violations) ? violations : []);
+        setDrawerAssistive(data.ok ? data.result?.assistive ?? null : null);
       } catch {
         setDrawerViolations([]);
       }
@@ -612,7 +655,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
             assisted: job.assisted,
             compareSignedOut: !!job.pair,
             login: {
-              url: job.login.url, username: job.login.username, password,
+              url: job.login.from_page ? "" : job.login.url, username: job.login.username, password,
               usernameSelector: job.login.username_selector, passwordSelector: job.login.password_selector,
             },
           }),
@@ -750,18 +793,18 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
   // ---- empty state ---------------------------------------------------------
   if (!crawlId) {
     return (
-      <div className="flex-1 overflow-auto bg-ivory p-6 flex items-center justify-center">
-        <div className="card p-10 max-w-md w-full text-center space-y-4">
-          <Globe className="w-12 h-12 text-teal mx-auto" />
-          <h2 className="font-heading text-2xl text-ink">No crawl selected</h2>
-          <p className="text-body text-sm">
+      <div className="h-full overflow-y-auto bg-ivory p-5 flex items-start justify-center">
+        <div className="card p-6 max-w-md w-full text-center space-y-3">
+          <Globe className="w-12 h-12 text-teal mx-auto" aria-hidden="true" />
+          <h1 className="font-heading font-semibold text-xl text-ink m-0">No crawl selected</h1>
+          <p className="text-body text-sm m-0">
             Select a crawl from history or start a new site crawl.
           </p>
-          <div className="flex gap-3 justify-center flex-wrap">
-            <button className="btn-secondary" onClick={goToCrawlHistory}>
-              Scan History
+          <div className="flex gap-2 justify-center flex-wrap pt-1">
+            <button type="button" className="btn-secondary" onClick={goToCrawlHistory}>
+              Audit History
             </button>
-            <button className="btn-primary" onClick={() => navigate('new-scan')}>
+            <button type="button" className="btn-primary" onClick={() => navigate('new-scan')}>
               New Crawl
             </button>
           </div>
@@ -773,333 +816,379 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
   // ---- loading skeleton ----------------------------------------------------
   if (loading) {
     return (
-      <div className="flex-1 overflow-auto bg-ivory p-6 space-y-6">
-        <div className="h-10 w-64 bg-gray-200 rounded-2xl animate-pulse"/>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={crawlIdProp ? 'space-y-3' : 'h-full overflow-y-auto bg-ivory p-5 space-y-3'} role="status" aria-label="Loading crawl results">
+        <div className="h-28 bg-gray-100 rounded-xl animate-pulse" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[0, 1, 2, 3].map((i) => <MetricCard key={i} loading />)}
         </div>
-        <div className="h-64 bg-gray-200 rounded-2xl animate-pulse"/>
+        <div className="h-64 bg-gray-100 rounded-xl animate-pulse" />
       </div>
     );
   }
 
+  const ringColor = scoreHex(avgScore);
+  const statusChip = isActive
+    ? { cls: 'bg-teal/10 text-teal-800', icon: <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />, text: job?.status === 'pending' ? 'Queued…' : 'Crawling…' }
+    : isComplete
+      ? { cls: 'bg-sage/10 text-sage-700', icon: <CheckCircle className="w-3 h-3" aria-hidden="true" />, text: 'Crawl complete' }
+      : { cls: 'bg-amber/10 text-amber-800', icon: <AlertTriangle className="w-3 h-3" aria-hidden="true" />, text: `Crawl ${job?.status ?? 'ended'}` };
+  const INSIGHT_TABS = [['severity', 'Severity'], ['wcag', 'WCAG'], ['issues', 'Issues'], ['changes', 'Changes']];
+
   // ---- main render ---------------------------------------------------------
   return (
     <>
-      <div className="flex-1 overflow-auto bg-ivory p-6 space-y-6">
+      <div className={crawlIdProp ? 'space-y-3' : 'h-full overflow-y-auto bg-ivory p-5 space-y-3'}>
 
-        {/* BACK LINK */}
-        <button onClick={goToCrawlHistory} className="inline-flex items-center gap-1 text-sm text-body hover:text-teal transition-colors -mb-2">
-          <ChevronLeft size={15} /> Crawl history
-        </button>
+        {/* BACK LINK (standalone page only; the Run Audit tab has its own) */}
+        {!crawlIdProp && (
+          <button type="button" onClick={goToCrawlHistory} className="btn-secondary !h-8 w-fit">
+            <ChevronLeft size={15} aria-hidden="true" /> Back to crawl history
+          </button>
+        )}
 
         {/* HERO: where the crawl stands */}
-        <section aria-label="Crawl summary" className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-teal text-white p-6 lg:p-8 shadow-glow">
-          <div aria-hidden="true" className="absolute -top-24 -right-16 w-80 h-80 rounded-full bg-white/10 blur-3xl" />
-          <div className="relative">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 rounded-full px-3 py-1">
-                  {isActive ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Crawling…</>
-                    : isComplete ? <><CheckCircle className="w-3.5 h-3.5" /> Crawl complete</>
-                    : <><AlertTriangle className="w-3.5 h-3.5" /> Crawl {job?.status ?? 'ended'}</>}
+        <section aria-label="Crawl summary" className="card accent-top px-4 py-3.5 shadow-pop border-teal/25 bg-gradient-to-br from-white via-white to-teal/[0.07]" style={{ '--accent': ringColor }}>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <ScoreRing light value={totalPages > 0 ? avgScore : null} color={ringColor} className="w-20 h-20" />
+            <div className="min-w-0 flex-1 basis-[280px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`inline-flex items-center gap-1 text-xs font-semibold rounded-full px-2 py-0.5 flex-shrink-0 ${statusChip.cls}`}>
+                  {statusChip.icon} {statusChip.text}
                 </span>
                 {jobUrl && (
-                  <a href={jobUrl} target="_blank" rel="noreferrer" className="block mt-3 text-base lg:text-lg font-heading font-semibold text-white hover:underline break-all max-w-2xl">
+                  <a href={jobUrl} target="_blank" rel="noreferrer" className="text-xs text-body hover:text-teal hover:underline truncate min-w-0" title={jobUrl}>
                     {jobUrl}
                   </a>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {isActive && (
-                  <button onClick={handleStop} disabled={stopLoading} title="Stop this crawl — pages already scanned will be saved" className={HERO_BTN}>
-                    <OctagonX size={14} /> {stopLoading ? 'Stopping…' : 'Stop crawl'}
-                  </button>
-                )}
-                {isComplete && (
-                  <button onClick={() => { setCrawlId(crawlId); navigate('executive-summary'); }} title="Open printable executive summary" className={HERO_BTN}>
-                    <Printer size={14} /> Executive report
-                  </button>
-                )}
-                {isComplete && (
-                  <button onClick={() => setShowShareModal(true)} title="Send report to Slack or Teams" className={HERO_BTN}>
-                    <Share2 size={14} /> Share
-                  </button>
-                )}
-                {job?.root_url && !isActive && (
-                  <button onClick={() => handleReCrawl()} disabled={reCrawlLoading} title="Start a new crawl of this site" className={HERO_BTN}>
-                    <RefreshCw size={14} className={reCrawlLoading ? 'animate-spin' : ''} /> {reCrawlLoading ? 'Starting…' : 'Re-crawl'}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {reCrawlPassword !== null && job?.login && (
-              <form
-                className="mt-5 bg-white/10 rounded-xl p-4 flex flex-wrap items-end gap-3"
-                onSubmit={(e) => { e.preventDefault(); handleReCrawl(reCrawlPassword); }}
-              >
-                <div className="flex-1 min-w-[220px]">
-                  <label htmlFor="recrawl-password" className="block text-sm font-semibold mb-1">
-                    Password for {job.login.username || 'the login'} on {pathOf(job.login.url).host}
-                  </label>
-                  <input
-                    id="recrawl-password" type="password" autoComplete="new-password" autoFocus
-                    value={reCrawlPassword} onChange={(e) => setReCrawlPassword(e.target.value)}
-                    className="w-full rounded-lg px-3 py-2 text-sm text-ink bg-white border-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                  />
-                  <p className="text-xs text-white/80 mt-1 mb-0">
-                    Leave empty to sign in yourself in a browser window on this computer. The password isn't saved.
-                  </p>
-                  {reCrawlError && <p role="alert" className="text-xs font-semibold text-white mt-1 mb-0">{reCrawlError}</p>}
-                </div>
-                <button type="submit" disabled={reCrawlLoading} className={HERO_BTN}>
-                  <RefreshCw size={14} /> {reCrawlLoading ? 'Starting…' : 'Log in & re-crawl'}
-                </button>
-                <button type="button" onClick={() => { setReCrawlPassword(null); setReCrawlError(''); }} className={HERO_BTN}>Cancel</button>
-              </form>
-            )}
-
-            {isActive && (
-              <div className="mt-6 bg-white/10 rounded-xl p-4">
-                <div className="flex items-center justify-between text-sm font-semibold">
-                  <span>Crawl in progress</span><span className="tabular-nums">{progressPct}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-white/20 overflow-hidden mt-2" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
-                  <div className="h-full rounded-full bg-white transition-all duration-500" style={{ width: `${progressPct}%` }} />
-                </div>
-                <p className="text-xs text-white/80 mt-2 mb-0">
-                  Discovered {job?.total_discovered ?? 0} · Scanned {job?.total_scanned ?? 0} · Failed {job?.total_failed ?? 0}. Results below update as pages finish.
+              {totalPages > 0 && (
+                <p className="font-heading font-semibold text-lg text-ink m-0 mt-1 leading-tight">
+                  {verdictFor(avgScore).label}{' '}
+                  <span className="font-normal text-body text-sm">· {verdictFor(avgScore).text}</span>
                 </p>
-              </div>
-            )}
-
+              )}
+              {isActive ? (
+                <div className="mt-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-ink">
+                    <span>{job?.status === 'pending' ? 'Waiting for your other crawl to finish' : 'Crawl in progress'}</span><span className="tabular-nums">{progressPct}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden mt-1" role="progressbar" aria-label="Crawl progress" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${progressPct}%` }} />
+                  </div>
+                  <p className="text-xs text-body mt-1 mb-0">
+                    Discovered {job?.total_discovered ?? 0} · Scanned {job?.total_scanned ?? 0} · Failed {job?.total_failed ?? 0}. {job?.status === 'pending'
+                      ? 'Crawls run one at a time; this one starts on its own.'
+                      : 'Results update as pages finish.'}
+                  </p>
+                </div>
+              ) : totalPages > 0 && (
+                <div className="mt-1.5 flex items-center gap-3 flex-wrap">
+                  <div className="flex h-1.5 rounded-full overflow-hidden bg-gray-100 flex-1 min-w-[120px] max-w-[260px]" role="img"
+                    aria-label={`${passingPages} passing, ${failingPages} with issues, ${errorPages} failed to scan`}>
+                    {passingPages > 0 && <div style={{ width: `${(passingPages / totalPages) * 100}%`, background: '#16a34a' }} />}
+                    {failingPages > 0 && <div style={{ width: `${(failingPages / totalPages) * 100}%`, background: '#e0766a' }} />}
+                    {errorPages > 0 && <div style={{ width: `${(errorPages / totalPages) * 100}%`, background: '#b4bec8' }} />}
+                  </div>
+                  <span className="text-xs text-body">
+                    {passingPages} passing · {failingPages} with issues{errorPages > 0 && ` · ${errorPages} failed to scan`}
+                  </span>
+                </div>
+              )}
+            </div>
             {totalPages > 0 && (
-              <div className="mt-7 grid lg:grid-cols-[auto_1fr] gap-8 items-center">
-                <div className="flex items-center gap-5">
-                  <ScoreRing value={avgScore} />
-                  <div className="min-w-0 max-w-[220px]">
-                    <p className="font-heading text-xl font-bold m-0">{verdictFor(avgScore).label}</p>
-                    <p className="text-sm text-white/80 mt-1 mb-0 leading-snug">{verdictFor(avgScore).text}</p>
-                    <p className="text-[11px] text-white/60 mt-2 mb-0">Average score across all pages</p>
-                  </div>
-                </div>
-                <div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <StatTile {...pagesTile} />
-                    <StatTile value={totalViolations} label="Issue types"
-                      sub={totalElements != null ? `${totalElements} elements affected` : null} />
-                    <StatTile value={failingPages} label="Pages with issues" />
-                    <StatTile value={`${passRate}%`} label="Pages passing" />
-                  </div>
-                  <div className="mt-4">
-                    <div className="flex h-2.5 rounded-full overflow-hidden bg-white/15" role="img"
-                      aria-label={`${passingPages} passing, ${failingPages} with issues, ${errorPages} failed to scan`}>
-                      {passingPages > 0 && <div style={{ width: `${(passingPages / totalPages) * 100}%`, background: '#6ee7b7' }} />}
-                      {failingPages > 0 && <div style={{ width: `${(failingPages / totalPages) * 100}%`, background: '#fca5a5' }} />}
-                      {errorPages > 0 && <div style={{ width: `${(errorPages / totalPages) * 100}%`, background: '#d1d5db' }} />}
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2.5 text-xs text-white/90">
-                      <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: '#6ee7b7' }} />Passing <strong className="font-semibold">{passingPages}</strong></span>
-                      <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: '#fca5a5' }} />With issues <strong className="font-semibold">{failingPages}</strong></span>
-                      {errorPages > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: '#d1d5db' }} />Failed to scan <strong className="font-semibold">{errorPages}</strong></span>}
-                    </div>
-                  </div>
-                </div>
+              <div className="flex gap-2 flex-wrap">
+                <StatTile {...pagesTile} />
+                <StatTile value={totalViolations} label="Issue types" tone="text-coral-700"
+                  sub={totalElements != null ? `${totalElements} elements affected` : null} />
+                <StatTile value={failingPages} label="With issues" tone="text-amber-800" />
+                <StatTile value={`${passRate}%`} label="Passing" tone="text-sage-700" />
               </div>
             )}
+            <div className="flex items-center gap-2 flex-wrap">
+              {isActive && (
+                <button type="button" onClick={handleStop} disabled={stopLoading} title="Stop this crawl. Pages already scanned will be saved." className="btn-secondary">
+                  <OctagonX size={14} aria-hidden="true" /> {stopLoading ? 'Stopping…' : 'Stop crawl'}
+                </button>
+              )}
+              {isComplete && (
+                <button type="button" onClick={() => { setCrawlId(crawlId); navigate('executive-summary'); }} title="Open printable executive summary" className="btn-secondary">
+                  <Printer size={14} aria-hidden="true" /> Executive report
+                </button>
+              )}
+              {isComplete && (
+                <button type="button" onClick={() => setShowShareModal(true)} title="Send report to Slack or Teams" className="btn-secondary">
+                  <Share2 size={14} aria-hidden="true" /> Share
+                </button>
+              )}
+              {job?.root_url && !isActive && (
+                <button type="button" onClick={() => handleReCrawl()} disabled={reCrawlLoading} title="Start a new crawl of this site" className="btn-primary">
+                  <RefreshCw size={14} className={reCrawlLoading ? 'animate-spin' : ''} aria-hidden="true" /> {reCrawlLoading ? 'Starting…' : 'Re-crawl'}
+                </button>
+              )}
+            </div>
           </div>
+
+          {reCrawlPassword !== null && job?.login && (
+            <form
+              className="mt-3 rounded-lg border border-solid border-gray-200 bg-gray-50 p-3 flex flex-wrap items-end gap-2"
+              onSubmit={(e) => { e.preventDefault(); handleReCrawl(reCrawlPassword); }}
+            >
+              <div className="flex-1 min-w-[220px]">
+                <label htmlFor="recrawl-password" className="block text-xs font-semibold text-ink mb-1">
+                  Password for {job.login.username || 'the login'} on {pathOf(job.login.url).host}
+                </label>
+                <input
+                  id="recrawl-password" type="password" autoComplete="new-password" autoFocus
+                  value={reCrawlPassword} onChange={(e) => setReCrawlPassword(e.target.value)}
+                  className="input-base"
+                />
+                <p className="text-xs text-body mt-1 mb-0">
+                  Leave empty to sign in yourself in a browser window on this computer. The password isn't saved.
+                </p>
+                {reCrawlError && <p role="alert" className="text-xs font-semibold text-coral-700 mt-1 mb-0">{reCrawlError}</p>}
+              </div>
+              <button type="submit" disabled={reCrawlLoading} className="btn-primary">
+                <RefreshCw size={14} aria-hidden="true" /> {reCrawlLoading ? 'Starting…' : 'Log in & re-crawl'}
+              </button>
+              <button type="button" onClick={() => { setReCrawlPassword(null); setReCrawlError(''); }} className="btn-secondary">Cancel</button>
+            </form>
+          )}
         </section>
 
         {job?.pair
           ? <LoginComparePanel job={job} pages={pages} onOpenCrawl={openCrawl} />
           : hasSections && <SectionCompare pages={enrichedPages} active={sectionFilter} onPick={setSectionFilter} finished={!isActive} />}
 
-        {/* FIX THESE FIRST */}
-        {topViolationPages.length > 0 && (
-          <ChartCard
-            title="Fix these first"
-            subtitle="Worst pages first. Fix one page, or every page at once — each in one pull request."
-            fit
-            action={crawlDone && <SiteFixButton crawlId={crawlId} left={siteLeft} onDone={loadSummary} />}
-          >
-            <FixProgress summary={summary} />
-            <TopViolatingTable
-              pages={topViolationPages}
-              crawlId={crawlId}
-              support={support}
-              onFixed={loadSummary}
-              onRowClick={(p) => p._page && handleRowClick(p._page)}
-            />
-          </ChartCard>
-        )}
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start">
+          <div className="min-w-0 space-y-3">
 
-        {/* FIX AT THE SOURCE — one fix per shared component, across every page */}
-        {/* a stopped crawl still has scanned pages worth tracing */}
-        <RootCausesPanel crawlId={crawlId} isComplete={!!job && !isActive} />
+            {/* 8. AI SUMMARY — Feature 2 */}
+            <CrawlAISummaryPanel crawlId={crawlId} isComplete={isComplete} />
 
-        {/* 5. ACCESSIBILITY INTELLIGENCE — Task 1 */}
-        <CrawlIntelPanel crawlId={crawlId} isComplete={isComplete} />
-
-        {/* 6. REGRESSION DETECTION — Task 3 */}
-        <CrawlRegressionPanel crawlId={crawlId} isComplete={isComplete} />
-
-        {/* 7. PAGE TRENDS — Feature 6 */}
-        <PageTrendsPanel crawlId={crawlId} isComplete={isComplete} />
-
-        {/* 8. AI SUMMARY — Feature 2 */}
-        <CrawlAISummaryPanel crawlId={crawlId} isComplete={isComplete} />
-
-        {/* ALL PAGES */}
-        <div className="card p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
-            <div className="relative flex-1 min-w-[220px] max-w-md">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-body pointer-events-none"/>
-              <label className="sr-only" htmlFor="crawl-search">Search pages by URL</label>
-              <input
-                id="crawl-search"
-                type="text"
-                className="input-base pl-9 py-2 text-sm w-full"
-                placeholder="Search pages by URL…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-            {filtersOn && (
-              <button type="button" className="text-sm font-semibold text-teal hover:underline" onClick={clearFilters}>
-                Clear filters
-              </button>
+            {/* FIX THESE FIRST */}
+            {topViolationPages.length > 0 && (
+              <Panel
+                id="fix-first-title"
+                title="Fix these first"
+                hint="Worst pages first. Fix one page, or every page at once, each in one pull request."
+                action={crawlDone && <SiteFixButton crawlId={crawlId} left={siteLeft} onDone={loadSummary} />}
+              >
+                <FixProgress summary={summary} />
+                <TopViolatingTable
+                  pages={topViolationPages}
+                  crawlId={crawlId}
+                  support={support}
+                  onFixed={loadSummary}
+                  onRowClick={(p) => p._page && handleRowClick(p._page)}
+                />
+              </Panel>
             )}
-            <button
-              className="btn-secondary flex items-center gap-2 text-sm sm:ml-auto"
-              onClick={() => exportCSV(enrichedPages)}
-            >
-              <Download size={14} />
-              Export CSV
-            </button>
-          </div>
-          {hasSections && (
-            <FilterGroup
-              label="Access"
-              value={sectionFilter}
-              onChange={setSectionFilter}
-              options={[
-                { id: 'all', label: 'All pages', count: totalPages },
-                ...Object.entries(SECTIONS).map(([id, { label }]) => ({ id, label, count: enrichedPages.filter((p) => p.section === id).length })),
-              ]}
-            />
-          )}
-          <FilterGroup
-            label="Status"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={FILTERS.map(({ id, label }) => ({ id, label, count: filterCounts[id] }))}
-          />
-        </div>
 
-        {/* 8. PAGES TABLE */}
-        <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-gray-100">
-                <tr>
-                  <SortableHeader label="URL"        sortKey="url"        currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
-                  <SortableHeader label="Score"      sortKey="score"      currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
-                  <SortableHeader label="Violations" sortKey="violations" currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
-                  <SortableHeader label="Status"     sortKey="status"     currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
-                  <th className="px-4 py-3 w-10" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filteredPages.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-body">
-                      {pages.length === 0 ? 'No pages scanned yet.' : (
-                        <>No pages match these filters.{' '}
-                          <button type="button" className="font-semibold text-teal hover:underline" onClick={clearFilters}>Clear filters</button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((page, idx) => (
-                    <tr
-                      key={page.url ?? idx}
-                      className="hover:bg-gray-50 cursor-pointer transition-colors"
-                      onClick={() => handleRowClick(page)}
-                    >
-                      <td className="px-4 py-3 max-w-sm">
-                        <span className="block truncate text-sm font-medium text-ink" title={page.url}>
-                          {pathOf(page.url).path}
-                        </span>
-                        <span className="block truncate text-xs text-body">
-                          {pathOf(page.url).host}
-                          {page.via && (
-                            <span className="ml-2 text-[11px] text-body" title={`Opened by clicking “${page.via}” on ${page.parent_url || ''}`}>
-                              via “{page.via}” on {pathOf(page.parent_url || '').path}
-                            </span>
-                          )}
-                          {SECTIONS[page.section] && (
-                            <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-ink align-middle">
-                              {(() => { const { Icon } = SECTIONS[page.section]; return <Icon size={11} aria-hidden="true" />; })()}
-                              {SECTIONS[page.section].label}
-                            </span>
-                          )}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 min-w-[120px]">
-                        <ScoreMiniBar score={page._score} />
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`font-semibold ${page._violations > 0 ? 'text-coral' : 'text-sage'}`}>
-                          {page._violations}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={page._status} />
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <ChevronRight size={16} className="text-body inline"/>
-                      </td>
-                    </tr>
-                  ))
+            {/* FIX AT THE SOURCE — one fix per shared component, across every page */}
+            {/* a stopped crawl still has scanned pages worth tracing */}
+            <RootCausesPanel crawlId={crawlId} isComplete={!!job && !isActive} />
+
+            {/* ALL PAGES */}
+            <section aria-labelledby="crawl-pages-title" className="card overflow-hidden">
+              <div className="px-3 py-2.5 border-0 border-b border-solid border-gray-100 space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 id="crawl-pages-title" className="font-heading font-semibold text-base text-ink m-0 mr-1 whitespace-nowrap">
+                    Pages <span className="text-sm font-normal text-body">({filteredPages.length}{filteredPages.length !== totalPages ? ` of ${totalPages}` : ''})</span>
+                  </h2>
+                  <div className="relative flex-shrink-0">
+                    <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
+                    <label className="sr-only" htmlFor="crawl-search">Search pages by URL</label>
+                    <input
+                      id="crawl-search"
+                      type="search"
+                      className="field-sm !pl-8 !w-48"
+                      placeholder="Search pages…"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+                  <FilterGroup
+                    label="Status"
+                    value={statusFilter}
+                    onChange={setStatusFilter}
+                    options={FILTERS.map(({ id, label }) => ({ id, label, count: filterCounts[id] }))}
+                  />
+                  {filtersOn && (
+                    <button type="button" className="text-xs font-semibold text-teal hover:underline" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  )}
+                  <button type="button" className="btn-secondary !h-8 ml-auto flex-shrink-0" title="Export pages as CSV" onClick={() => exportCSV(enrichedPages)}>
+                    <Download size={14} aria-hidden="true" /> Export CSV
+                  </button>
+                </div>
+                {hasSections && (
+                  <FilterGroup
+                    label="Access"
+                    value={sectionFilter}
+                    onChange={setSectionFilter}
+                    options={[
+                      { id: 'all', label: 'All pages', count: totalPages },
+                      ...Object.entries(SECTIONS).map(([id, { label }]) => ({ id, label, count: enrichedPages.filter((p) => p.section === id).length })),
+                    ]}
+                  />
                 )}
-              </tbody>
-            </table>
-          </div>
-          {filteredPages.length > 0 && (
-            <nav aria-label="Pages table pagination" className="px-4 py-3 border-t border-gray-100 flex flex-wrap items-center gap-3 text-xs text-body">
-              <span>
-                Showing {currentTablePage * ROWS_PER_PAGE + 1}–{currentTablePage * ROWS_PER_PAGE + pageRows.length} of {filteredPages.length}
-                {filteredPages.length < totalPages && <> filtered pages ({totalPages} in total) ·{' '}
-                  <button type="button" className="font-semibold text-teal hover:underline" onClick={clearFilters}>Show all</button>
-                </>}
-                {filteredPages.length === totalPages && ' pages'}
-              </span>
-              {pageCount > 1 && (
-                <span className="flex items-center gap-1 ml-auto">
-                  <button type="button" className="px-3 py-1.5 rounded-lg border border-solid border-gray-200 font-semibold text-ink disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
-                    disabled={currentTablePage === 0} onClick={() => setTablePage(currentTablePage - 1)}>
-                    <ChevronLeft size={14} className="inline -mt-0.5" aria-hidden="true" /> Previous
-                  </button>
-                  {Array.from({ length: pageCount }, (_, i) => i)
-                    .filter((i) => pageCount <= 7 || i === 0 || i === pageCount - 1 || Math.abs(i - currentTablePage) <= 1)
-                    .map((i, n, shown) => (
-                      <span key={i} className="flex items-center gap-1">
-                        {n > 0 && i - shown[n - 1] > 1 && <span aria-hidden="true">…</span>}
-                        <button type="button" aria-current={i === currentTablePage ? 'page' : undefined} aria-label={`Page ${i + 1}`}
-                          className={`min-w-[32px] px-2 py-1.5 rounded-lg font-semibold ${i === currentTablePage ? 'bg-teal text-white' : 'text-ink hover:bg-gray-100'}`}
-                          onClick={() => setTablePage(i)}>{i + 1}</button>
-                      </span>
-                    ))}
-                  <button type="button" className="px-3 py-1.5 rounded-lg border border-solid border-gray-200 font-semibold text-ink disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
-                    disabled={currentTablePage >= pageCount - 1} onClick={() => setTablePage(currentTablePage + 1)}>
-                    Next <ChevronRight size={14} className="inline -mt-0.5" aria-hidden="true" />
-                  </button>
-                </span>
+              </div>
+
+              {/* 8. PAGES TABLE */}
+              <div className="overflow-x-auto">
+                <table className="table-base">
+                  <thead>
+                    <tr>
+                      <SortableHeader label="URL"        sortKey="url"        currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
+                      <SortableHeader label="Score"      sortKey="score"      currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
+                      <SortableHeader label="Violations" sortKey="violations" currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
+                      <SortableHeader label="Status"     sortKey="status"     currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
+                      <th scope="col" className="w-8"><span className="sr-only">Details</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPages.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="text-center text-body !py-6">
+                          {pages.length === 0 ? 'No pages scanned yet.' : (
+                            <>No pages match these filters.{' '}
+                              <button type="button" className="font-semibold text-teal hover:underline" onClick={clearFilters}>Clear filters</button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ) : (
+                      pageRows.map((page, idx) => (
+                        <tr
+                          key={page.url ?? idx}
+                          className="cursor-pointer"
+                          onClick={() => handleRowClick(page)}
+                        >
+                          <td className="max-w-[340px]">
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); handleRowClick(page); }}
+                              title={page.url}
+                              className="block max-w-full truncate text-left text-sm font-medium text-ink bg-transparent border-0 p-0 cursor-pointer hover:text-teal hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 rounded"
+                            >
+                              {pathOf(page.url).path}
+                            </button>
+                            <span className="block truncate text-[11px] text-body">
+                              {pathOf(page.url).host}
+                              {page.via && (
+                                <span className="ml-2" title={`Opened by clicking “${page.via}” on ${page.parent_url || ''}`}>
+                                  via “{page.via}” on {pathOf(page.parent_url || '').path}
+                                </span>
+                              )}
+                              {SECTIONS[page.section] && (
+                                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-ink align-middle">
+                                  {(() => { const { Icon } = SECTIONS[page.section]; return <Icon size={11} aria-hidden="true" />; })()}
+                                  {SECTIONS[page.section].label}
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td className="min-w-[120px]">
+                            <ScoreMiniBar score={page._score} />
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <span className={`font-semibold tabular-nums ${page._violations > 0 ? 'text-coral-700' : 'text-sage-700'}`}>
+                              {page._violations}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <StatusBadge status={page._status} />
+                          </td>
+                          <td className="text-right">
+                            <ChevronRight size={15} className="text-gray-500 inline" aria-hidden="true" />
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {filteredPages.length > 0 && (
+                <nav aria-label="Pages table pagination" className="px-3 py-2 border-0 border-t border-solid border-gray-100 flex flex-wrap items-center gap-3 text-xs text-body">
+                  <span>
+                    Showing {currentTablePage * ROWS_PER_PAGE + 1}–{currentTablePage * ROWS_PER_PAGE + pageRows.length} of {filteredPages.length}
+                    {filteredPages.length < totalPages && <> filtered pages ({totalPages} in total) ·{' '}
+                      <button type="button" className="font-semibold text-teal hover:underline" onClick={clearFilters}>Show all</button>
+                    </>}
+                    {filteredPages.length === totalPages && ' pages'}
+                  </span>
+                  {pageCount > 1 && (
+                    <span className="flex items-center gap-1 ml-auto">
+                      <button type="button" className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-solid border-gray-200 bg-white font-semibold text-ink disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                        disabled={currentTablePage === 0} onClick={() => setTablePage(currentTablePage - 1)}>
+                        <ChevronLeft size={14} aria-hidden="true" /> Previous
+                      </button>
+                      {Array.from({ length: pageCount }, (_, i) => i)
+                        .filter((i) => pageCount <= 7 || i === 0 || i === pageCount - 1 || Math.abs(i - currentTablePage) <= 1)
+                        .map((i, n, shown) => (
+                          <span key={i} className="flex items-center gap-1">
+                            {n > 0 && i - shown[n - 1] > 1 && <span aria-hidden="true">…</span>}
+                            <button type="button" aria-current={i === currentTablePage ? 'page' : undefined} aria-label={`Page ${i + 1}`}
+                              className={`min-w-[28px] h-7 px-2 rounded-lg font-semibold tabular-nums ${i === currentTablePage ? 'bg-teal text-white' : 'text-ink hover:bg-gray-100'}`}
+                              onClick={() => setTablePage(i)}>{i + 1}</button>
+                          </span>
+                        ))}
+                      <button type="button" className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-solid border-gray-200 bg-white font-semibold text-ink disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                        disabled={currentTablePage >= pageCount - 1} onClick={() => setTablePage(currentTablePage + 1)}>
+                        Next <ChevronRight size={14} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                </nav>
               )}
-            </nav>
-          )}
+            </section>
+          </div>
+
+          {/* INSIGHTS SIDEBAR: intelligence + changes since the last crawl */}
+          <div className="min-w-0 space-y-3">
+            {isComplete && (
+              <aside aria-label="Crawl insights" className="min-w-0 card overflow-hidden lg:sticky lg:top-3">
+                <div role="tablist" aria-label="Insights" className="flex gap-1 p-1.5 border-0 border-b border-solid border-gray-200 bg-gray-50">
+                  {INSIGHT_TABS.map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      id={`insight-tab-${id}`}
+                      aria-selected={insightTab === id}
+                      aria-controls="insight-panel"
+                      tabIndex={insightTab === id ? 0 : -1}
+                      onClick={() => setInsightTab(id)}
+                      onKeyDown={(e) => {
+                        const ids = INSIGHT_TABS.map(([t]) => t);
+                        const i = ids.indexOf(insightTab);
+                        const next = e.key === 'ArrowRight' ? ids[(i + 1) % ids.length] : e.key === 'ArrowLeft' ? ids[(i + ids.length - 1) % ids.length] : null;
+                        if (next) { e.preventDefault(); setInsightTab(next); document.getElementById(`insight-tab-${next}`)?.focus(); }
+                      }}
+                      className={`h-7 flex-1 px-2 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer border border-solid transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 ${insightTab === id ? 'bg-teal text-white border-teal shadow-sm' : 'bg-transparent text-body border-transparent hover:bg-white hover:text-ink'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div id="insight-panel" role="tabpanel" aria-labelledby={`insight-tab-${insightTab}`} className="p-3 max-h-[calc(100vh-190px)] overflow-y-auto">
+                  {/* 5. ACCESSIBILITY INTELLIGENCE — Task 1 */}
+                  {/* both stay mounted (hidden, not unmounted) so switching tabs doesn't refetch */}
+                  <div hidden={insightTab === 'changes'}>
+                    <CrawlIntelPanel crawlId={crawlId} isComplete={isComplete} tab={insightTab === 'changes' ? 'severity' : insightTab} />
+                  </div>
+                  {/* 6. REGRESSION DETECTION — Task 3 */}
+                  <div hidden={insightTab !== 'changes'}>
+                    <CrawlRegressionPanel crawlId={crawlId} isComplete={isComplete} compact />
+                  </div>
+                </div>
+              </aside>
+            )}
+
+            {/* 7. PAGE TRENDS — Feature 6 */}
+            <PageTrendsPanel crawlId={crawlId} isComplete={isComplete} />
+          </div>
         </div>
       </div>
 
@@ -1113,6 +1202,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
             violationCount: selectedRow._violations,
             violations: drawerViolations,
             violationsLoading: drawerLoading,
+            assistive: drawerAssistive,
             status: selectedRow._status,
             scanHistoryId: selectedRow.scan_history_id,
             fixes: summary[selectedRow.url]?.fixes,

@@ -105,6 +105,7 @@ def _call_claude(crawl_data: dict) -> dict | None:
             "x-api-key": Config.ANTHROPIC_API_KEY,
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
+            **({"anthropic-workspace-id": Config.ANTHROPIC_WORKSPACE_ID} if Config.ANTHROPIC_WORKSPACE_ID else {}),
         },
         method="POST",
     )

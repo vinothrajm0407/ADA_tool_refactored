@@ -1,11 +1,7 @@
-// Adapts an assistive-testing module's own issue shape into the axe-core-like
-// violation ("rule") object /api/auto-fix expects (see ViolationList.jsx's
-// AutoFixControl / app.py:/api/auto-fix). `html` is the issue's real captured
-// outerHTML when the backend could tie it to one specific element (see
-// services/url_processor.py) — left blank only for issues that describe a
-// page-wide condition with no single element to patch (e.g. "no H1 found"),
-// which Auto-Fix will then fail to locate a source match for, same as any
-// other unfixable violation.
+// Turns an Assistive Testing issue into the axe-like violation object the
+// page scan's ViolationRow renders and /api/auto-fix expects. `html` is the
+// element's real outerHTML when the backend could tie the issue to one element;
+// page-wide issues (e.g. "no H1") have none, and Auto-Fix then needs the AI.
 function slug(str) {
   return (str || 'issue')
     .toLowerCase()
@@ -14,25 +10,30 @@ function slug(str) {
     .slice(0, 60);
 }
 
-export function buildAssistiveViolation({ testType, url, message, detail, severity, wcag, selector, html, ruleId }) {
+export function buildAssistiveViolation({
+  testType, url, type, message, detail, severity, wcag, selector, html, ruleId, screenshot, screenshotType, nodeData,
+}) {
   return {
-    // Auto-Fix uses this id verbatim inside a git branch name
-    // (`ada/fix/{id}-{hash}` — see auto_fix_service.py) — git branch names
-    // reject ':', so this must stay hyphen/slash-safe, unlike a free-form id.
-    // `ruleId`, when given, is the real underlying axe rule this assistive
-    // check wraps (e.g. color-contrast is a real axe check under the hood) —
-    // passing it through as the actual id (instead of the generic
-    // "assistive-<testType>-<slug>" id) is what lets it qualify for
-    // RULES_WITH_FALLBACK's free, deterministic fixes instead of always
-    // costing a Gemini call. Most assistive checks are bespoke heuristics
-    // with no axe equivalent, so this stays optional.
-    id: ruleId || `assistive-${testType}-${slug(message)}`,
+    // Used inside a git branch name by Auto-Fix, so it must stay ':'-free.
+    // `ruleId` is the real axe rule the check matches (qualifies for the free
+    // built-in fixers); otherwise a stable per-issue-type id that
+    // assistiveFixGuidance.js keys its "How to fix" content on.
+    id: ruleId || `assistive-${testType}-${type || slug(message)}`,
+    title: message,
     description: message,
     help: message,
     detail,
     impact: severity === 'error' ? 'serious' : 'moderate',
     wcag,
-    nodes: (selector || html) ? [{ html: html || '', target: selector ? [selector] : [] }] : [],
+    tags: wcag ? [`wcag${String(wcag).replace(/\D/g, '')}`] : [],
+    nodes: (selector || html) ? [{
+      html: html || '',
+      target: selector ? [selector] : [],
+      failureSummary: detail,
+      ...(nodeData ? { any: [{ data: nodeData }] } : {}),
+    }] : [],
+    screenshot,
+    screenshotType,
     sourceUrl: url,
     sourceScanId: 'assistive',
   };

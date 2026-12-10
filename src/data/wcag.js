@@ -1,12 +1,15 @@
 /**
- * WCAG 2.2 Reference — Top 20 criteria by scan frequency.
+ * WCAG 2.2 Reference — every success criterion. The 20 most frequent in scans are
+ * written here; the rest live in wcagMore.js.
  * Each entry has developer-first content: issue → fix → code example.
  * axeRules lists the axe-core rule IDs that trigger this criterion.
  */
 
+import { WCAG_MORE } from './wcagMore'
+
 export const WCAG_PRINCIPLES = ['Perceivable', 'Operable', 'Understandable', 'Robust']
 
-export const WCAG_CRITERIA = [
+const CORE_CRITERIA = [
   {
     id: '1.1.1',
     title: 'Non-text Content',
@@ -453,6 +456,9 @@ button:focus-visible {
 ]
 
 /** Lookup a single criterion by ID. Returns undefined if not found. */
+const byId = (a, b) => { const x = a.id.split('.').map(Number), y = b.id.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+export const WCAG_CRITERIA = [...CORE_CRITERIA, ...WCAG_MORE].sort(byId);
+
 export function getWcagCriterion(id) {
   return WCAG_CRITERIA.find(c => c.id === id)
 }

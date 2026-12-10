@@ -1,5 +1,5 @@
 import {
-  Keyboard, Eye, Layers, FileText, MousePointer, ArrowUpDown, AlignLeft, Image, Volume2,
+  Keyboard, Eye, FileText, MousePointer, ArrowUpDown, AlignLeft, Image, Volume2,
 } from 'lucide-react';
 
 // Add new modules here. Set status: 'active' + endpoint when ready to ship.
@@ -13,19 +13,20 @@ export const MODULES = [
     endpoint: '/api/assisted/keyboard',
   },
   {
+    id: 'screen-reader',
+    label: 'Screen reader',
+    icon: Volume2,
+    status: 'active',
+    description: 'What a screen reader reads out, missing or vague names, dialog focus and Escape',
+    endpoint: '/api/assisted/screen-reader',
+  },
+  {
     id: 'color-contrast',
     label: 'Color contrast',
     icon: Eye,
     status: 'active',
     description: 'WCAG 1.4.3 contrast ratio analysis across all text elements',
     endpoint: '/api/assisted/color-contrast',
-  },
-  {
-    id: 'modal',
-    label: 'Modal Accessibility',
-    icon: Layers,
-    status: 'planned',
-    description: 'Focus trapping, dialog roles, escape key handling',
   },
   {
     id: 'forms',
@@ -63,13 +64,6 @@ export const MODULES = [
     icon: Image,
     status: 'planned',
     description: 'Alt text quality, decorative image detection, figure elements',
-  },
-  {
-    id: 'screen-reader',
-    label: 'Screen Reader Readiness',
-    icon: Volume2,
-    status: 'planned',
-    description: 'ARIA labels, live regions, announcement quality',
   },
 ];
 

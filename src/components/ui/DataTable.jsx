@@ -1,6 +1,6 @@
 export default function DataTable({ columns, children, className = '', cellBorders = false }) {
   return (
-    <div className={`bg-white border border-gray-100 rounded-xl overflow-hidden ${className}`}>
+    <div className={`bg-white border border-gray-200/80 rounded-xl shadow-soft overflow-hidden ${className}`}>
       <div className="overflow-x-auto">
         <table className="table-base">
           <thead>

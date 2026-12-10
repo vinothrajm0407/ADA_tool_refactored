@@ -108,3 +108,35 @@ def test_bitbucket_comment_has_no_raw_html():
     old = {"axeResult": {"violations": [{"id": "x", "impact": "serious", "nodes": [{}]}]}}
     body = for_bitbucket(build_markdown([("u", old, None)], "serious", False, {"u": ({}, old)}))
     assert "<" not in body and "**1 issue(s) already on the live site (not blocking)**" in body
+
+
+def _azure_env(monkeypatch):
+    for k, v in {"SYSTEM_PULLREQUEST_PULLREQUESTID": "12", "SYSTEM_COLLECTIONURI": "https://dev.azure.com/acme/",
+                 "SYSTEM_TEAMPROJECT": "Web Site", "BUILD_REPOSITORY_ID": "repo-1", "SYSTEM_ACCESSTOKEN": "tok"}.items():
+        monkeypatch.setenv(k, v)
+
+
+def test_azure_pipeline_updates_its_earlier_thread(monkeypatch):
+    from scripts import ada_pr_review as r
+    _azure_env(monkeypatch)
+    calls = []
+    def fake(method, url, token, body=None, accept=None):
+        calls.append((method, url, token, body))
+        return {"value": [{"id": 5, "comments": [{"content": "## ADA Accessibility Review\nold"}]}]} if method == "GET" else {}
+    monkeypatch.setattr(r, "_request", fake)
+    r.post_comment(build_markdown([("u", {}, None)], "serious", False))
+    method, url, token, body = calls[-1]
+    assert (method, token) == ("PATCH", "tok")
+    assert url == "https://dev.azure.com/acme/Web%20Site/_apis/git/repositories/repo-1/pullRequests/12/threads/5/comments/1?api-version=7.1"
+    assert "## ADA Accessibility Review" in body["content"]
+
+
+def test_azure_pipeline_opens_a_thread_the_first_time(monkeypatch):
+    from scripts import ada_pr_review as r
+    _azure_env(monkeypatch)
+    calls = []
+    monkeypatch.setattr(r, "_request", lambda m, u, t, b=None, accept=None: calls.append((m, u, b)) or ({"value": []} if m == "GET" else {}))
+    r.post_comment(build_markdown([("u", {}, None)], "serious", False))
+    method, url, body = calls[-1]
+    assert method == "POST" and url.endswith("/pullRequests/12/threads?api-version=7.1")
+    assert body["status"] == 1 and body["comments"][0]["commentType"] == 1

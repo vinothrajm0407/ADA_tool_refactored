@@ -284,6 +284,12 @@ class TestAssistedRunAll:
         saved = sorted(c[0][0] for c in db_mock.save_assistive_scan.call_args_list)
         assert saved == ["forms", "keyboard"]
 
+    def test_page_audit_run_is_not_saved_to_history(self, client, db_mock, authed_headers):
+        with patch("app.run_assistive_modules", return_value={"forms": {"passed": False, "checks": []}}):
+            resp = client.post("/api/assisted/run", json={"url": "https://example.com", "modules": ["forms"], "saveHistory": False},
+                               headers=authed_headers)
+        assert resp.status_code == 200 and not db_mock.save_assistive_scan.called
+
     def test_validation_and_hosted_refusal(self, client, db_mock, authed_headers):
         assert client.post("/api/assisted/run", json={"url": "https://e.com", "modules": []}, headers=authed_headers).status_code == 400
         assert client.post("/api/assisted/run", json={"modules": ["forms"]}, headers=authed_headers).status_code == 400

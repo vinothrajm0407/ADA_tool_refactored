@@ -15,7 +15,7 @@ async function downloadReport(kind, id) {
   const res = await apiFetch(`/api/report/${kind}/${id}`)
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
-    throw new Error(data.error || 'Failed to generate report')
+    throw new Error(data.error || "Couldn't build the report. Try again in a moment.")
   }
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
@@ -88,11 +88,11 @@ export function ReportActions({ kind, id }) {
         body: JSON.stringify({ email: email.trim() }),
       })
       const data = await res.json()
-      if (!data.ok) throw new Error(data.error || 'Failed to send')
+      if (!data.ok) throw new Error(data.error || "Couldn't send the report. Check the address and try again.")
       setSent(true)
       setTimeout(() => { setMailOpen(false); setSent(false) }, 1200)
     } catch (err) {
-      setSendError(err.message || 'Failed to send')
+      setSendError(err.message || "Couldn't send the report. Check the address and try again.")
     }
     setSending(false)
   }
@@ -126,13 +126,14 @@ export function ReportActions({ kind, id }) {
         <div
           data-report-actions-popover
           style={{ position: 'fixed', top: popoverPos.top, left: popoverPos.left, width: POPOVER_WIDTH }}
-          className="z-50 bg-white rounded-xl border border-gray-100 shadow-soft p-4 text-left"
+          className="z-50 bg-white rounded-xl border border-gray-200 shadow-pop p-3 text-left"
           onClick={e => e.stopPropagation()}
         >
           <p className="text-xs font-semibold text-ink mb-2">Email full audit report</p>
           <form onSubmit={handleSend} className="space-y-2">
             <input
               type="email"
+              aria-label="Email address to send the report to"
               required
               value={email}
               onChange={e => setEmail(e.target.value)}
@@ -142,7 +143,7 @@ export function ReportActions({ kind, id }) {
             <button type="submit" disabled={sending} className="btn-primary w-full text-xs py-1.5 justify-center disabled:opacity-60">
               {sent ? <><Check size={13} /> Sent</> : sending ? 'Sending…' : 'Send report'}
             </button>
-            {sendError && <p className="text-[11px] text-coral">{sendError}</p>}
+            {sendError && <p className="text-[11px] text-coral-700" role="alert">{sendError}</p>}
           </form>
         </div>,
         document.body

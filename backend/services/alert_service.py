@@ -175,12 +175,12 @@ def _send_alert_email(crawl_id: str, root_url: str, alert_ids: list[int], job: d
     View Crawl Comparison
   </a>
   <p style="color:#9ca3af;font-size:11px;margin-top:24px">
-    ADA Accessibility Monitor &mdash; Automated alert
+    AccessZen &mdash; Automated alert
   </p>
 </body></html>"""
 
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[ADA Alert] {alert_count} regression(s) detected on {root_url}"
+        msg["Subject"] = f"[AccessZen Alert] {alert_count} regression(s) detected on {root_url}"
         msg["From"] = Config.SMTP_FROM
         msg["To"] = recipient
         msg.attach(MIMEText(html, "html", "utf-8"))

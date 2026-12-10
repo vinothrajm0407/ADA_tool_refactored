@@ -35,7 +35,7 @@ def send_verification_email(user: dict, token: str, expiry_hours: int = 24) -> b
 
         verify_url = f"{Config.APP_BASE_URL}/verify-email?token={token}"
         first_name = user.get("firstName", "there")
-        subject    = "Verify your ADA account email"
+        subject    = "Verify your AccessZen account email"
         html_body  = _build_verification_html(first_name, verify_url, expiry_hours)
 
         return _send_email(
@@ -64,7 +64,7 @@ def send_password_reset_email(user: dict, token: str, expiry_hours: int = 1) -> 
 
         reset_url  = f"{Config.APP_BASE_URL}/reset-password?token={token}"
         first_name = user.get("firstName", "there")
-        subject    = "Reset your ADA account password"
+        subject    = "Reset your AccessZen account password"
         html_body  = _build_reset_password_html(first_name, reset_url, expiry_hours)
 
         return _send_email(
@@ -101,7 +101,7 @@ def _build_reset_password_html(first_name: str, reset_url: str, expiry_hours: in
   <tr><td align="center" style="padding:32px 16px;">
     <table cellpadding="0" cellspacing="0" style="{s_wrap}">
       <tr><td style="{s_header}">
-        <h1 style="{s_title}">ADA Accessibility Tool</h1>
+        <h1 style="{s_title}">AccessZen</h1>
       </td></tr>
       <tr><td style="{s_body_p}">
         <p style="{s_p}">Hi {first_name},</p>
@@ -114,7 +114,7 @@ def _build_reset_password_html(first_name: str, reset_url: str, expiry_hours: in
         <p style="{s_note}">This link expires in {expiry_label}. If you didn't request a password reset, you can safely ignore this email.</p>
       </td></tr>
       <tr><td style="{s_footer}">
-        <p style="{s_ft_p}">ADA Accessibility Tool &mdash; automated message</p>
+        <p style="{s_ft_p}">AccessZen &mdash; automated message</p>
       </td></tr>
     </table>
   </td></tr>
@@ -146,7 +146,7 @@ def _build_verification_html(first_name: str, verify_url: str, expiry_hours: int
   <tr><td align="center" style="padding:32px 16px;">
     <table cellpadding="0" cellspacing="0" style="{s_wrap}">
       <tr><td style="{s_header}">
-        <h1 style="{s_title}">ADA Accessibility Tool</h1>
+        <h1 style="{s_title}">AccessZen</h1>
       </td></tr>
       <tr><td style="{s_body_p}">
         <p style="{s_p}">Hi {first_name},</p>
@@ -159,7 +159,7 @@ def _build_verification_html(first_name: str, verify_url: str, expiry_hours: int
         <p style="{s_note}">This link expires in {expiry_label}. If you didn't create an account, you can safely ignore this email.</p>
       </td></tr>
       <tr><td style="{s_footer}">
-        <p style="{s_ft_p}">ADA Accessibility Tool &mdash; automated message</p>
+        <p style="{s_ft_p}">AccessZen &mdash; automated message</p>
       </td></tr>
     </table>
   </td></tr>
@@ -193,7 +193,7 @@ def send_crawl_report(crawl_id: str, recipient_email: str) -> bool:
 
         pages = db.get_crawl_pages(crawl_id)
 
-        subject = f"ADA Crawl Report — {job['root_url']}"
+        subject = f"AccessZen Crawl Report — {job['root_url']}"
         html_body = _build_report_html(job, pages)
 
         return _send_email(
@@ -358,7 +358,7 @@ def _build_report_html(job: dict, pages: list) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>ADA Crawl Report</title>
+<title>AccessZen Crawl Report</title>
 </head>
 <body style="{s_body}">
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;">
@@ -371,7 +371,7 @@ def _build_report_html(job: dict, pages: list) -> str:
         <!-- HEADER -->
         <tr>
           <td style="{s_header}">
-            <h1 style="{s_title}">ADA Accessibility Tool</h1>
+            <h1 style="{s_title}">AccessZen</h1>
             <p style="{s_subtitle}">Site Crawl Completion Report</p>
           </td>
         </tr>
@@ -442,7 +442,7 @@ def _build_report_html(job: dict, pages: list) -> str:
         <tr>
           <td style="{s_footer}">
             <p style="{s_footer_p}">Crawl ID: {job.get('crawl_id', '')}</p>
-            <p style="{s_footer_p}">ADA Accessibility Tool &mdash; automated report</p>
+            <p style="{s_footer_p}">AccessZen &mdash; automated report</p>
           </td>
         </tr>
 

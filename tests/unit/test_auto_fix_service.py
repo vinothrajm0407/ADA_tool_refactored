@@ -1355,3 +1355,49 @@ def test_gemini_answer_cut_off_mid_json_is_retried():
         from backend.services.auto_fix_service import generate_patch
         patch = generate_patch({"id": "nested-interactive"}, {"html": ""}, src, 1, "index.html")
     assert patch["after"] == '<a id="b" href="#d">View</a>' and call.call_count == 2
+
+
+def test_gemini_tries_when_builtin_fix_cannot_match_markup():
+    """A rule with a built-in fix whose pattern misses this markup falls through
+    to Gemini instead of failing outright (2026-12-09)."""
+    from backend.services.auto_fix_service import generate_patch
+    rule = {"id": "link-name"}
+    node = {"html": '<a href="/cart"><i class="icon-cart"></i></a>', "target": ["a.cart"]}
+    source = "<div>nothing that looks like the element</div>\n"
+    gemini = json.dumps({"before": "<div>", "after": '<div aria-label="x">'})
+    with mock_patch("backend.services.auto_fix_service._fallback_patch", return_value=None), \
+         mock_patch("backend.services.auto_fix_service.Config.GEMINI_API_KEY", "gm-key"), \
+         mock_patch("backend.services.auto_fix_service._gemini_call", return_value=gemini) as call:
+        assert generate_patch(rule, node, source, 1, "index.html") == {"before": "<div>", "after": '<div aria-label="x">'}
+        call.assert_called_once()
+    with mock_patch("backend.services.auto_fix_service._fallback_patch", return_value=None), \
+         mock_patch("backend.services.auto_fix_service.Config.GEMINI_API_KEY", ""):
+        assert generate_patch(rule, node, source, 1, "index.html") is None
+
+
+def test_label_content_name_mismatch_puts_visible_text_in_the_name(tmp_path):
+    """Four buttons sharing class="tiny" on one line: each is located by its whole
+    opening tag, and the built-in fix adds the visible text to aria-label."""
+    from backend.services.auto_fix_service import locate_source, generate_patch, ALREADY_FIXED
+    line = ('<button class="tiny" aria-label="Instagram">IG</button><button class="tiny" aria-label="Facebook">FB</button>'
+            '<button class="tiny" aria-label="X">X</button>')
+    (tmp_path / "index.html").write_text(f"<footer>\n{line}\n</footer>\n", encoding="utf-8")
+    rule = {"id": "label-content-name-mismatch"}
+    node = {"html": '<button class="tiny" aria-label="Facebook">FB</button>', "target": ['button[aria-label="Facebook"]']}
+    assert locate_source(tmp_path, node["html"], rule["id"], node["target"], None, node) == ("index.html", 2)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    patch = generate_patch(rule, node, content, 2, "index.html")
+    assert patch["after"] == '<button class="tiny" aria-label="FB Facebook">'
+    x = {"html": '<button class="tiny" aria-label="X">X</button>'}
+    assert generate_patch(rule, x, content, 2, "index.html") is ALREADY_FIXED
+
+
+def test_select_and_same_site_frame_get_readable_names():
+    """A select is named from name=, never its option list; a same-site iframe
+    is titled from its page's file name (2026-12-09)."""
+    from backend.services.auto_fix_service import _infer_accessible_name, generate_patch
+    sel = '<select name="sort">\n<option>Featured</option>\n<option>Newest</option>\n</select>'
+    assert _infer_accessible_name(sel, "Select an option")[0] == "Sort"
+    frame = '<iframe src="winter-collection.html" width="560"></iframe>'
+    patch = generate_patch({"id": "frame-title"}, {"html": frame}, f"<main>\n{frame}\n</main>\n", 2, "index.html")
+    assert 'title="Winter Collection"' in patch["after"]

@@ -168,6 +168,17 @@ def _ensure_table() -> None:
             ALTER TABLE dbo.ScanHistory ADD Breakdown NVARCHAR(500) NULL
         """)
         conn.commit()
+        # Affected elements per rule and per WCAG tag, so the dashboard's
+        # violation summary never parses the multi-MB payloads (that took
+        # seconds, and 30s+ while a crawl ran in the same process).
+        cur.execute("""
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'dbo.ScanHistory') AND name = N'RuleCounts'
+            )
+            ALTER TABLE dbo.ScanHistory ADD RuleCounts NVARCHAR(MAX) NULL
+        """)
+        conn.commit()
         cur.execute("""
             IF NOT EXISTS (
                 SELECT 1 FROM sys.tables WHERE name = N'ScanJobs')
@@ -409,6 +420,17 @@ def _ensure_table() -> None:
             ALTER TABLE dbo.CrawlPage ADD Section NVARCHAR(20) NULL
         """)
         conn.commit()
+        # ── Score (services/scoring.py) on scans and crawled pages; NULL on
+        # rows saved before it existed, which fall back to PassRate ──
+        for table in ("ScanHistory", "CrawlPage"):
+            cur.execute(f"""
+                IF NOT EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.{table}') AND name = N'Score'
+                )
+                ALTER TABLE dbo.{table} ADD Score INT NULL
+            """)
+            conn.commit()
         # ── Users ─────────────────────────────────────────────────────────────
         cur.execute("""
             IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Users')
@@ -770,6 +792,21 @@ def _ensure_table() -> None:
             )
             ALTER TABLE dbo.Fix ADD Proof NVARCHAR(MAX) NULL
         """)
+        conn.commit()
+        # The Fix History list needs a few small fields from Proof, but reading
+        # Proof pulls its screenshots off disk (~30 s for 171 fixes). Persisted
+        # copies live in the row itself, so the list never opens Proof (2026-12-09).
+        for col, path in (("ProofHelp", "$.help"), ("ProofImpact", "$.impact"), ("ProofSelector", "$.selector"),
+                          ("ProofFile", "$.file"), ("ProofPages", "$.root_cause.page_count"),
+                          ("ProofPagesClean", "$.root_cause.pages_clean"),
+                          ("ProofPagesChecked", "$.root_cause.pages_checked"),
+                          ("ProofPageFixIssues", "$.page_fix.issues"), ("ProofCrawlId", "$.root_cause.crawl_id"),
+                          ("ProofWcag", None)):
+            expr = f"JSON_VALUE(Proof, '{path}')" if path else "CAST(JSON_QUERY(Proof, '$.wcag') AS NVARCHAR(400))"
+            cur.execute(f"""
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Fix') AND name = N'{col}')
+                ALTER TABLE dbo.Fix ADD {col} AS {expr} PERSISTED
+            """)
         conn.commit()
         # Compliance audit trail: who approved / merged the PR and when,
         # refreshed from the git provider (see app._refresh_fix_reviews).
@@ -1273,12 +1310,14 @@ def save_scan_history(result: dict, limit: int = 500, user_id: int | None = None
     violations = len(axe.get("violations") or [])
     total = passes + violations
     pass_rate = round(passes / total * 100) if total else 0
+    score = _compute_scan_score(result)
     timestamp = axe.get("timestamp") or datetime.utcnow().isoformat(timespec="milliseconds") + "Z"
     url = (axe.get("url") or result.get("url") or "").strip()
     used_fallback = bool(result.get("usedFallback"))
     include_best_practices = bool(result.get("includeBestPractices"))
     payload_json = json.dumps(result) if result else None
     breakdown_json = json.dumps(_scan_breakdown(result)) if result else None
+    rule_counts_json = json.dumps(_rule_counts(result)) if result else None
 
     conn = _conn()
     try:
@@ -1286,12 +1325,12 @@ def save_scan_history(result: dict, limit: int = 500, user_id: int | None = None
             cur.execute(
                 """
                 INSERT INTO dbo.ScanHistory
-                    (Url, TimestampUtc, Passes, Violations, PassRate, UsedFallback, IncludeBestPractices, ResultPayload, Breakdown, UserId)
+                    (Url, TimestampUtc, Passes, Violations, PassRate, Score, UsedFallback, IncludeBestPractices, ResultPayload, Breakdown, RuleCounts, UserId)
                 OUTPUT INSERTED.Id
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (url, timestamp, passes, violations, pass_rate,
-                 1 if used_fallback else 0, 1 if include_best_practices else 0, payload_json, breakdown_json, user_id),
+                (url, timestamp, passes, violations, pass_rate, score,
+                 1 if used_fallback else 0, 1 if include_best_practices else 0, payload_json, breakdown_json, rule_counts_json, user_id),
             )
             row = cur.fetchone()
             new_id = int(row[0]) if row and row[0] is not None else None
@@ -1342,6 +1381,26 @@ def _wcag_level(tags) -> str:
     return "best_practice"
 
 
+def _rule_counts(result: dict) -> dict:
+    """Affected elements by impact, by rule and by WCAG tag, for the violation summary."""
+    severity = {"critical": 0, "serious": 0, "moderate": 0, "minor": 0}
+    rules: dict[str, int] = {}
+    tags: dict[str, int] = {}
+    axe = (result or {}).get("axeResult") if isinstance(result, dict) else None
+    for v in (axe.get("violations") or []) if isinstance(axe, dict) else []:
+        if not isinstance(v, dict):
+            continue
+        impact = (v.get("impact") or "minor").lower()
+        n = max(len(v.get("nodes") or []), 1)
+        severity[impact if impact in severity else "minor"] += n
+        rule_id = v.get("id") or "unknown"
+        rules[rule_id] = rules.get(rule_id, 0) + n
+        for tag in v.get("tags") or []:
+            if isinstance(tag, str) and tag.lower().startswith("wcag"):
+                tags[tag] = tags.get(tag, 0) + n
+    return {"severity": severity, "rules": rules, "tags": tags}
+
+
 def _scan_breakdown(result: dict) -> dict:
     """Rule (and element) counts by impact and WCAG level, plus axe's 'needs review' (incomplete)
     count — the numbers Scan History trends chart without re-reading the payload."""
@@ -1368,7 +1427,7 @@ def get_scan_history(limit: int = 500):
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT TOP (?) Id, Url, TimestampUtc, Passes, Violations, PassRate, UsedFallback, IncludeBestPractices, Breakdown
+                SELECT TOP (?) Id, Url, TimestampUtc, Passes, Violations, PassRate, Score, UsedFallback, IncludeBestPractices, Breakdown
                 FROM dbo.ScanHistory
                 ORDER BY TimestampUtc DESC
                 """,
@@ -1385,6 +1444,7 @@ def get_scan_history(limit: int = 500):
                 "passes": r.Passes,
                 "violations": r.Violations,
                 "passRate": r.PassRate,
+                "score": r.Score if r.Score is not None else r.PassRate,
                 "usedFallback": bool(r.UsedFallback),
                 "includeBestPractices": bool(getattr(r, "IncludeBestPractices", 0)),
                 "breakdown": _safe_json(getattr(r, "Breakdown", None)),
@@ -1394,17 +1454,9 @@ def get_scan_history(limit: int = 500):
         conn.close()
 
 
-_SCAN_SCORE_WEIGHTS = {'critical': 10, 'serious': 5, 'moderate': 2, 'minor': 1}
-
-
 def _compute_scan_score(result: dict) -> int:
-    violations = ((result or {}).get('axeResult') or {}).get('violations') or []
-    penalty = 0
-    for v in violations:
-        w = _SCAN_SCORE_WEIGHTS.get((v.get('impact') or 'minor').lower(), 1)
-        nodes = v.get('nodes') or []
-        penalty += (len(nodes) if nodes else 1) * w
-    return max(0, min(100, round(100 - penalty)))
+    from services.scoring import score_violations
+    return score_violations(((result or {}).get('axeResult') or {}).get('violations'))
 
 
 def get_prev_scan_summary_for_url(url: str) -> dict | None:
@@ -1846,6 +1898,7 @@ def update_crawl_page(
     passes: int | None = None,
     violations: int | None = None,
     pass_rate: int | None = None,
+    score: int | None = None,
     scan_history_id: int | None = None,
     scanned_at: str | None = None,
     failure_reason: str | None = None,
@@ -1865,6 +1918,9 @@ def update_crawl_page(
     if pass_rate is not None:
         updates.append("PassRate = ?")
         params.append(pass_rate)
+    if score is not None:
+        updates.append("Score = ?")
+        params.append(score)
     if scan_history_id is not None:
         updates.append("ScanHistoryId = ?")
         params.append(scan_history_id)
@@ -1902,7 +1958,7 @@ def get_crawl_pages(crawl_id: str) -> list[dict]:
             cur.execute(
                 """
                 SELECT Id, CrawlId, Url, NormalizedUrl, ParentUrl, Depth, Status,
-                       ScanHistoryId, Passes, Violations, PassRate,
+                       ScanHistoryId, Passes, Violations, PassRate, Score,
                        DiscoveredAt, ScannedAt, FailureReason, Section, Via
                 FROM dbo.CrawlPage
                 WHERE CrawlId = ?
@@ -1924,6 +1980,7 @@ def get_crawl_pages(crawl_id: str) -> list[dict]:
                 "passes": r.Passes,
                 "violations": r.Violations,
                 "pass_rate": r.PassRate,
+                "score": r.Score if r.Score is not None else r.PassRate,
                 "discovered_at": _ts(r.DiscoveredAt),
                 "scanned_at": _ts(r.ScannedAt),
                 "failure_reason": r.FailureReason,
@@ -2026,7 +2083,8 @@ def finalize_crawl_summary(crawl_id: str) -> dict:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT AVG(CAST(PassRate AS FLOAT)), SUM(Violations)
+                SELECT AVG(CAST(PassRate AS FLOAT)), SUM(Violations),
+                       AVG(CAST(COALESCE(Score, PassRate) AS FLOAT))
                 FROM dbo.CrawlPage
                 WHERE CrawlId = ? AND Status = 'scanned'
                 """,
@@ -2038,7 +2096,8 @@ def finalize_crawl_summary(crawl_id: str) -> dict:
             summary = {
                 "avg_pass_rate": avg_pass_rate,
                 "total_violations": total_violations,
-                "site_score": avg_pass_rate,
+                # average page score (services/scoring.py); PassRate for pages saved before Score
+                "site_score": round(row[2]) if row and row[2] is not None else None,
             }
             cur.execute("SELECT Metadata FROM dbo.CrawlJob WHERE CrawlId = ?", (crawl_id,))
             existing = _safe_json((cur.fetchone() or [None])[0]) or {}
@@ -2059,8 +2118,8 @@ def finalize_crawl_summary(crawl_id: str) -> dict:
 def get_violation_intel(limit: int = 100) -> dict:
     """
     Aggregate violation intelligence from the most recent scan payloads.
-    Parses ResultPayload.axeResult.violations for each row.
-    Bad/null/malformed rows are silently skipped — one bad row never fails the call.
+    Reads each scan's small RuleCounts column (worked out from the payload once,
+    for scans saved before the column existed), never the multi-MB payloads.
 
     Counts are per affected DOM node (not per unique rule), which gives a more
     accurate picture of how widespread each violation type is.
@@ -2081,7 +2140,7 @@ def get_violation_intel(limit: int = 100) -> dict:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT TOP (?) ResultPayload
+                SELECT TOP (?) Id, RuleCounts
                 FROM dbo.ScanHistory
                 WHERE ResultPayload IS NOT NULL
                 ORDER BY TimestampUtc DESC
@@ -2089,39 +2148,30 @@ def get_violation_intel(limit: int = 100) -> dict:
                 (limit,),
             )
             rows = cur.fetchall()
+            counts = []
+            for scan_id, raw in rows:
+                c = _safe_json(raw)
+                if not isinstance(c, dict):
+                    # Saved before RuleCounts existed: work it out once and keep it.
+                    cur.execute("SELECT ResultPayload FROM dbo.ScanHistory WHERE Id = ?", (scan_id,))
+                    c = _rule_counts(_safe_json(cur.fetchone()[0]) or {})
+                    cur.execute("UPDATE dbo.ScanHistory SET RuleCounts = ? WHERE Id = ?", (json.dumps(c), scan_id))
+                    conn.commit()
+                counts.append(c)
     finally:
         conn.close()
 
     severity: dict[str, int] = {"critical": 0, "serious": 0, "moderate": 0, "minor": 0}
     rule_counts: dict[str, int] = {}
     tag_counts: dict[str, int] = {}
-
-    for row in rows:
-        try:
-            payload = json.loads(row[0]) if row[0] else None
-        except (json.JSONDecodeError, TypeError):
-            continue
-        if not isinstance(payload, dict):
-            continue
-        axe = payload.get("axeResult") or {}
-        if not isinstance(axe, dict):
-            continue
-        for v in (axe.get("violations") or []):
-            if not isinstance(v, dict):
-                continue
-            impact = (v.get("impact") or "minor").lower()
-            if impact not in severity:
-                impact = "minor"
-            # Count affected nodes; treat a fired rule with no nodes as 1 occurrence
-            node_count = max(len(v.get("nodes") or []), 1)
-            severity[impact] += node_count
-
-            rule_id = v.get("id") or "unknown"
-            rule_counts[rule_id] = rule_counts.get(rule_id, 0) + node_count
-
-            for tag in (v.get("tags") or []):
-                if isinstance(tag, str) and tag.lower().startswith("wcag"):
-                    tag_counts[tag] = tag_counts.get(tag, 0) + node_count
+    for c in counts:
+        for k, n in (c.get("severity") or {}).items():
+            if k in severity:
+                severity[k] += n
+        for k, n in (c.get("rules") or {}).items():
+            rule_counts[k] = rule_counts.get(k, 0) + n
+        for k, n in (c.get("tags") or {}).items():
+            tag_counts[k] = tag_counts.get(k, 0) + n
 
     top_issue_types = sorted(
         [{"rule_id": k, "count": v} for k, v in rule_counts.items()],
@@ -3882,19 +3932,19 @@ def get_fixes(user_id: int | None, limit: int = 50) -> list[dict]:
                    f.ApprovalStatus, f.ReviewedAt, f.ReviewComment,
                    LTRIM(RTRIM(CONCAT(u.FirstName, ' ', u.LastName))) AS FixedBy, u.Email AS FixedByEmail,
                    LTRIM(RTRIM(CONCAT(rv.FirstName, ' ', rv.LastName))) AS Reviewer,
-                   JSON_VALUE(f.Proof, '$.help') AS Help, JSON_VALUE(f.Proof, '$.impact') AS Impact,
-                   JSON_VALUE(f.Proof, '$.selector') AS Selector, JSON_VALUE(f.Proof, '$.file') AS SourceFile,
-                   JSON_QUERY(f.Proof, '$.wcag') AS Wcag,
-                   JSON_VALUE(f.Proof, '$.root_cause.page_count') AS SourcePages,
-                   JSON_VALUE(f.Proof, '$.root_cause.pages_clean') AS SourcePagesClean,
-                   JSON_VALUE(f.Proof, '$.root_cause.pages_checked') AS SourcePagesChecked,
-                   JSON_VALUE(f.Proof, '$.page_fix.issues') AS PageFixIssues,
-                   JSON_VALUE(f.Proof, '$.root_cause.crawl_id') AS SourceCrawlId
+                   -- persisted copies of Proof fields: reading Proof itself is slow (see init)
+                   f.ProofHelp AS Help, f.ProofImpact AS Impact, f.ProofSelector AS Selector,
+                   f.ProofFile AS SourceFile, f.ProofWcag AS Wcag, f.ProofPages AS SourcePages,
+                   f.ProofPagesClean AS SourcePagesClean, f.ProofPagesChecked AS SourcePagesChecked,
+                   f.ProofPageFixIssues AS PageFixIssues, f.ProofCrawlId AS SourceCrawlId
             FROM dbo.Fix f
             LEFT JOIN dbo.Users u ON u.Id = f.UserId
             LEFT JOIN dbo.Users rv ON rv.Id = f.ReviewedBy
             WHERE (? IS NULL OR f.UserId = ?)
             ORDER BY f.CreatedAt DESC
+            -- The wide nvarchar columns make SQL Server ask for a huge sort memory
+            -- grant; on Express that request queued ~28 s before running (2026-12-09).
+            OPTION (MAX_GRANT_PERCENT = 1)
         """, limit, user_id, user_id)
         rows = cur.fetchall()
     finally:
@@ -4390,7 +4440,8 @@ def get_activity(user_id: int, limit: int = 500, all_fixes: bool = False) -> lis
                        FROM dbo.Fix f
                        LEFT JOIN dbo.Users u ON u.Id = f.UserId
                        LEFT JOIN dbo.Users rv ON rv.Id = f.ReviewedBy
-                       WHERE (? = 1 OR f.UserId = ?) ORDER BY f.CreatedAt DESC""", limit, 1 if all_fixes else 0, user_id)
+                       WHERE (? = 1 OR f.UserId = ?) ORDER BY f.CreatedAt DESC
+                       OPTION (MAX_GRANT_PERCENT = 1)  -- see get_fixes""", limit, 1 if all_fixes else 0, user_id)
         for r in cur.fetchall():
             ok = r.Status in ("verified", "partial")
             add(r.CreatedAt, "fix", f"Auto-Fix — {r.RuleId}", r.PageUrl,

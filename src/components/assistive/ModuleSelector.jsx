@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 function ActiveCard({ mod, selected, onSelect }) {
   const Icon = mod.icon;
@@ -6,29 +6,24 @@ function ActiveCard({ mod, selected, onSelect }) {
     <button
       type="button"
       onClick={() => onSelect(mod.id)}
-      className={[
-        'text-left border-2 rounded-2xl p-4 transition-all duration-150 w-full',
-        selected
-          ?'border-teal bg-teal/5'
-          :'border-gray-200 bg-white hover:border-teal/40 hover:',
-      ].join(' ')}
+      aria-pressed={selected}
+      className={`group relative w-full flex items-start gap-3 p-3 rounded-xl border text-left transition-[border-color,background-color,box-shadow,transform] duration-150 active:scale-[0.99] ${
+        selected ? 'border-teal bg-teal/[0.05] shadow-soft' : 'border-gray-200 bg-white hover:border-teal/40 hover:bg-gray-50'
+      }`}
     >
-      <div className="flex items-center gap-2 mb-1.5">
-        <Icon
-          size={15}
-          className={selected ?'text-teal':'text-body'}
-        />
-        <span
-          className={`font-heading font-semibold text-sm leading-none ${
-            selected ?'text-teal':'text-ink'
-          }`}
-        >
-          {mod.label}
-        </span>
-      </div>
-      <p className="text-xs text-body leading-relaxed">
-        {mod.description}
-      </p>
+      <span className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${selected ? 'bg-teal text-white' : 'bg-iris-100 text-iris-700'}`}>
+        <Icon size={15} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1 pr-6">
+        <span className="block text-sm font-semibold text-ink">{mod.label}</span>
+        <span className="block text-xs text-body leading-snug">{mod.description}</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={`absolute top-3 right-3 w-4 h-4 rounded-full border flex items-center justify-center ${selected ? 'bg-teal border-teal' : 'border-gray-300 bg-white group-hover:border-teal/50'}`}
+      >
+        {selected && <Check size={10} className="text-white" strokeWidth={3} />}
+      </span>
     </button>
   );
 }
@@ -36,19 +31,17 @@ function ActiveCard({ mod, selected, onSelect }) {
 function PlannedCard({ mod }) {
   const Icon = mod.icon;
   return (
-    <div className="relative border border-dashed border-gray-200 rounded-xl p-3 bg-gray-50/50">
-      <span className="absolute top-2 right-2 text-[9px] font-bold uppercase tracking-wider bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded-full">
-        Soon
+    <div className="flex items-start gap-3 p-3 rounded-xl border border-dashed border-gray-200 bg-gray-50/60">
+      <span className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
+        <Icon size={15} className="text-gray-500" aria-hidden="true" />
       </span>
-      <div className="flex items-center gap-1.5 mb-1 pr-10">
-        <Icon size={12} className="text-gray-300 shrink-0"/>
-        <span className="text-xs font-medium text-gray-400 truncate">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-gray-500 m-0 flex items-center gap-2">
           {mod.label}
-        </span>
+          <span className="text-[11px] font-semibold uppercase tracking-wide bg-gray-100 text-gray-500 px-1.5 py-px rounded-full">Soon</span>
+        </p>
+        <p className="text-xs text-gray-500 m-0 leading-snug line-clamp-2">{mod.description}</p>
       </div>
-      <p className="text-[11px] text-gray-300 leading-relaxed line-clamp-2">
-        {mod.description}
-      </p>
     </div>
   );
 }
@@ -60,33 +53,19 @@ export default function ModuleSelector({ modules, activeModuleId, onSelect }) {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-body mb-2.5">
-          Available Now
-        </p>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-body mb-2">Available now</p>
+        <div className="grid sm:grid-cols-2 gap-2.5">
           {active.map((mod) => (
-            <ActiveCard
-              key={mod.id}
-              mod={mod}
-              selected={activeModuleId === mod.id}
-              onSelect={onSelect}
-            />
+            <ActiveCard key={mod.id} mod={mod} selected={activeModuleId === mod.id} onSelect={onSelect} />
           ))}
         </div>
       </div>
 
       {planned.length > 0 && (
         <div>
-          <div className="flex items-center gap-1.5 mb-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-body">
-              Coming Soon
-            </p>
-            <Clock size={11} className="text-body"/>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-            {planned.map((mod) => (
-              <PlannedCard key={mod.id} mod={mod} />
-            ))}
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-body mb-2">Coming soon</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {planned.map((mod) => <PlannedCard key={mod.id} mod={mod} />)}
           </div>
         </div>
       )}

@@ -53,13 +53,18 @@ export function nsWcagTagToMeta(tags) {
   return null;
 }
 
-export const NS_SCORE_WEIGHTS = { critical: 10, serious: 5, moderate: 2, minor: 1 };
+// Each failed rule costs a base amount by severity; each extra element on the
+// same rule adds a tenth of that, up to double the base — one widespread
+// problem can't sink a page alone, many different failures still do. Same
+// formula as services/scoring.py (crawl and history scores) — change both together.
+export const NS_SCORE_WEIGHTS = { critical: 10, serious: 6, moderate: 3, minor: 1 };
 
 export function nsComputeScore(violations) {
   let penalty = 0;
   for (const v of violations) {
     const w = NS_SCORE_WEIGHTS[(v.impact || 'minor').toLowerCase()] ?? 1;
-    penalty += (v.nodes?.length ?? 1) * w;
+    const extra = Math.max((v.nodes?.length ?? 1) - 1, 0);
+    penalty += Math.min(2 * w, w + (extra * w) / 10);
   }
   return Math.max(0, Math.min(100, Math.round(100 - penalty)));
 }

@@ -117,9 +117,9 @@ export default function ActivityTimeline() {
   const failed = shown.filter(e => e.status === 'fail').length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <p className="text-[13px] text-body">Scans, crawls, tests, fixes, PR approvals and merges, alerts, reports sent and setup changes.</p>
+              <p className="text-sm text-body m-0">Scans, crawls, tests, fixes, PR approvals and merges, alerts, reports sent and setup changes.</p>
               <div className="flex items-center gap-2 flex-wrap">
               <button onClick={() => exportAs('pdf')} disabled={!!exporting || !shown.length}
                 className="btn-primary text-sm flex items-center gap-2 disabled:opacity-50">
@@ -137,12 +137,12 @@ export default function ActivityTimeline() {
             </div>
 
         {/* Filters */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
+        <div className="card p-3 space-y-3">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by type">
             {Object.entries(KINDS).map(([k, { label, icon: Icon }]) => (
               <button key={k} type="button" onClick={() => toggleKind(k)} aria-pressed={kinds.has(k)}
-                className={`inline-flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-full border transition-colors ${
-                  kinds.has(k) ? 'bg-teal text-white border-teal' : 'bg-white text-body border-gray-200 hover:border-teal'}`}>
+                className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border border-solid text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 ${
+                  kinds.has(k) ? 'bg-ink text-white border-ink' : 'bg-white text-ink border-gray-300 hover:border-gray-400'}`}>
                 <Icon size={12} /> {label} <span className="opacity-70">{counts[k] || 0}</span>
               </button>
             ))}
@@ -151,64 +151,67 @@ export default function ActivityTimeline() {
             <label className="flex-1 min-w-[220px]">
               <span className="block text-[11px] font-semibold text-body mb-1">Search</span>
               <span className="relative block">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+                <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
                 <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="URL, rule, person, reference…"
-                  className="w-full pl-8 pr-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                  className="field-sm w-full !pl-8 cursor-text" />
               </span>
             </label>
             <label>
               <span className="block text-[11px] font-semibold text-body mb-1">From</span>
-              <input type="date" value={from} onChange={e => setFrom(e.target.value)} className="px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+              <input type="date" value={from} onChange={e => setFrom(e.target.value)} className="field-sm cursor-text" />
             </label>
             <label>
               <span className="block text-[11px] font-semibold text-body mb-1">To</span>
-              <input type="date" value={to} onChange={e => setTo(e.target.value)} className="px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+              <input type="date" value={to} onChange={e => setTo(e.target.value)} className="field-sm cursor-text" />
             </label>
             {(kinds.size > 0 || q || from || to) && (
               <button type="button" onClick={() => { setKinds(new Set()); setQ(''); setFrom(''); setTo(''); }}
-                className="text-[12px] font-medium text-teal hover:underline pb-2">Clear filters</button>
+                className="text-xs font-semibold text-teal hover:underline pb-2">Clear filters</button>
             )}
           </div>
-          <p className="text-[12px] text-body" aria-live="polite">
+          <p className="text-xs text-body m-0" aria-live="polite">
             Showing <b>{shown.length}</b> of {events.length} events
-            {failed > 0 && <> · <span className="text-coral font-semibold">{failed} failed or need attention</span></>}
+            {failed > 0 && <> · <span className="text-coral-700 font-semibold">{failed} failed or need attention</span></>}
           </p>
         </div>
 
-        {error && <p className="text-[12px] text-coral" role="alert">{error}</p>}
+        {error && <p className="alert-danger text-xs" role="alert">{error}</p>}
 
         {/* Timeline */}
         {loading ? (
-          <div className="space-y-3">{[0, 1, 2].map(i => <div key={i} className="h-[64px] rounded-2xl bg-gray-100 animate-pulse" />)}</div>
+          <div className="space-y-3">{[0, 1, 2].map(i => <div key={i} className="h-[56px] rounded-xl skeleton" />)}</div>
         ) : !shown.length ? (
-          <div className="bg-white rounded-2xl border border-gray-100 p-10 text-center text-sm text-body">
-            {events.length ? 'No activity matches these filters.' : 'No activity yet. Run a scan to get started.'}
+          <div className="card py-10 px-6 text-center">
+            <p className="text-sm font-semibold text-ink m-0">{events.length ? 'No activity matches these filters' : 'No activity yet'}</p>
+            <p className="text-xs text-body mt-1 mb-0">
+              {events.length ? 'Try another type or a wider date range.' : 'Run an audit and everything you and your team do will show up here.'}
+            </p>
           </div>
         ) : (
           days.map(({ day, items }) => (
             <section key={day} aria-label={day}>
-              <h2 className="text-[12px] font-bold text-ink uppercase tracking-wide mb-2">
+              <h2 className="text-[11px] font-semibold text-body uppercase tracking-wider mb-2">
                 {day} <span className="font-normal text-body normal-case">· {items.length} event{items.length !== 1 ? 's' : ''}</span>
               </h2>
-              <ol className="bg-white rounded-2xl border border-gray-100 divide-y divide-gray-100">
+              <ol className="card divide-y divide-gray-100 m-0 p-0 list-none">
                 {items.map((e, i) => {
                   const Icon = KINDS[e.kind]?.icon || Settings2;
                   return (
-                    <li key={`${e.at}-${i}`} className="flex items-start gap-3 px-4 py-3">
-                      <span className="text-[11px] text-body w-12 flex-shrink-0 pt-0.5">{localTime(e.at)}</span>
+                    <li key={`${e.at}-${i}`} className="flex items-start gap-3 px-4 py-2.5 hover:bg-gray-50/60 transition-colors">
+                      <span className="text-[11px] text-body w-12 flex-shrink-0 pt-0.5 tabular-nums">{localTime(e.at)}</span>
                       <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${STATUS_DOT[e.status] || STATUS_DOT.info}`}
                         aria-label={e.status === 'ok' ? 'succeeded' : e.status === 'fail' ? 'failed' : 'info'} role="img" />
                       <Icon size={14} className="text-body mt-0.5 flex-shrink-0" aria-hidden="true" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-semibold text-ink">
+                        <p className="text-sm font-semibold text-ink m-0">
                           {e.action}
                           {e.ref && <span className="ml-2 font-mono text-[10px] font-normal text-body">{e.ref}</span>}
                         </p>
-                        {e.target && <p className="text-[12px] text-body truncate">{e.target}</p>}
-                        {e.result && <p className={`text-[12px] ${e.status === 'fail' ? 'text-coral' : 'text-ink'}`}>{e.result}</p>}
+                        {e.target && <p className="text-xs text-body truncate m-0">{e.target}</p>}
+                        {e.result && <p className={`text-xs m-0 ${e.status === 'fail' ? 'text-coral-700' : 'text-ink'}`}>{e.result}</p>}
                       </div>
                       <div className="text-right flex-shrink-0 space-y-1">
-                        {e.by && <p className="text-[11px] text-body">{e.by}</p>}
+                        {e.by && <p className="text-[11px] text-body m-0">{e.by}</p>}
                         {e.link && (
                           <a href={e.link} target="_blank" rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-teal hover:underline">

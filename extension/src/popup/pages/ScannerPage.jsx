@@ -10,8 +10,9 @@ import ViolationList    from '../components/ViolationList.jsx'
 import DeltaBadge       from '../components/DeltaBadge.jsx'
 import FooterActions    from '../components/FooterActions.jsx'
 
-// Same rule set as the server scan (scripts/run_ada_check_python.py) so results compare.
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+// Same rule set as the server scan (scripts/run_ada_check_python.py wcag_a_aa_tags):
+// every WCAG A/AA tag the bundled axe knows, so an axe upgrade brings new WCAG versions.
+const WCAG_TAG = /^wcag\d*a{1,2}$/
 
 /**
  * Main scanner view (shown after login).
@@ -58,10 +59,12 @@ export default function ScannerPage({ auth, dark, toggleDark, onLogout }) {
         const [injection] = await chrome.scripting.executeScript({
           target: { tabId: tab.id },
           // Runs inside the page; the JSON round-trip keeps only plain data.
-          func: async (tags) => JSON.parse(JSON.stringify(
-            await window.axe.run(document, { runOnly: { type: 'tag', values: tags } })
-          )),
-          args: [WCAG_TAGS],
+          func: async (pattern) => {
+            const re = new RegExp(pattern)
+            const tags = [...new Set(window.axe.getRules().flatMap((r) => r.tags))].filter((t) => re.test(t))
+            return JSON.parse(JSON.stringify(await window.axe.run(document, { runOnly: { type: 'tag', values: tags } })))
+          },
+          args: [WCAG_TAG.source],
         })
         axeResult = injection?.result ?? null
       } catch {

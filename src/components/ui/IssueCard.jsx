@@ -5,7 +5,7 @@ export function IssueCard({ title, detail, severity, wcag, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="w-full text-left bg-ivory border border-gray-200 rounded-2xl p-4 cursor-pointer hover:border-teal/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
+      className="w-full text-left bg-white border border-gray-200/80 rounded-xl p-3 cursor-pointer hover:border-teal/40 hover:shadow-soft transition-[border-color,box-shadow] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
     >
       <div className="flex items-center justify-between gap-2">
         <div>
@@ -18,12 +18,12 @@ export function IssueCard({ title, detail, severity, wcag, onClick }) {
         <StatusPill severity={severity} />
       </div>
       {title && (
-        <p className="font-heading font-semibold text-ink text-sm mt-2">
+        <p className="font-heading font-semibold text-ink text-sm mt-2 mb-0">
           {title}
         </p>
       )}
       {detail && (
-        <p className="text-xs text-body mt-1 line-clamp-2">
+        <p className="text-xs text-body mt-1 mb-0 line-clamp-2">
           {detail}
         </p>
       )}

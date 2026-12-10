@@ -2,6 +2,7 @@
 RQ task: BFS site crawl with per-page axe accessibility scan.
 One Playwright browser is opened for the entire crawl session.
 """
+import hashlib
 import json
 import logging
 import os
@@ -17,7 +18,8 @@ from config import Config
 from services import db
 from services.crawler import get_root_domain, normalize_url, extract_internal_links, in_scope
 from scripts.run_ada_check_python import (
-    BROWSER_ARGS, bot_challenge_reason, can_ask_person, count_needs_review_as_violations, page_title_and_html, scanner_user_agent, settle,
+    wcag_a_aa_tags,
+    BROWSER_ARGS, audits_running, bot_challenge_reason, can_ask_person, count_needs_review_as_violations, page_title_and_html, scanner_user_agent, settle,
     wait_for_person_to_verify, watch_requests,
 )
 
@@ -213,18 +215,41 @@ class LoginRejected(RuntimeError):
 _ROBOT_CHECK = re.compile(r"captcha|robot|human|verif", re.I)
 
 
+# A page that is still part of signing in: the email-code step of a
+# passwordless login (Shopify: shopify.com/authentication/...), SSO, MFA.
+_SIGN_IN_STEP = re.compile(r"log-?in|sign-?in|auth|verif|otp|challenge|sso|mfa|2fa|kmsi", re.I)
+
+
+def _signed_in(url: str, login_url: str, root_domain: str) -> bool:
+    """The person is past every sign-in step: off the login page, on no page
+    whose address says it is a sign-in step, and back on the site - or on the
+    account pages another host runs for it (Shopify customer accounts live on
+    shopify.com, not the store's own domain)."""
+    if login_url and normalize_url(url) == normalize_url(login_url):
+        return False
+    parts = urlsplit(url)
+    where = parts.path if get_root_domain(url) == root_domain else parts.netloc + parts.path
+    return not _SIGN_IN_STEP.search(where)
+
+
 def _wait_for_person_to_log_in(page, login_url, root_domain):
-    """Done once the person is back on the site, off the login page, with no
-    password box showing. 5 minutes to finish."""
+    """Done once the person has signed in (see _signed_in) and no password box
+    shows. Works for email-code logins with no password. 5 minutes to finish.
+    A sign-in step must have shown first and the signed-in page must hold for
+    3 seconds: Shopify's login link passes through the account address on its
+    way to the email step, which closed the window before anyone could type."""
+    seen_step, held = False, 0
     for _ in range(300):
         page.wait_for_timeout(1000)
         try:
-            if (get_root_domain(page.url) == root_domain
-                    and normalize_url(page.url) != normalize_url(login_url)
-                    and not _find(page, _PASSWORD_BOX)):
-                return
+            if _signed_in(page.url, login_url, root_domain) and not _find(page, _PASSWORD_BOX):
+                held += 1
+                if seen_step and held >= 3:
+                    return
+            else:
+                seen_step, held = True, 0
         except Exception:
-            pass  # mid-navigation
+            held = 0  # mid-navigation
     raise RuntimeError("Login not finished in the browser window within 5 minutes")
 
 
@@ -324,6 +349,7 @@ def _log_in(login: dict, root_domain: str, assisted: bool, crawl_id: str = "logi
     used here; it is never stored or logged."""
     from playwright.sync_api import sync_playwright
     login_url = login["url"]
+    done_off = None if login.get("from_page") else login_url  # the scanned page itself: landing on it is done
     form = None
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not assisted, args=BROWSER_ARGS)
@@ -340,7 +366,7 @@ def _log_in(login: dict, root_domain: str, assisted: bool, crawl_id: str = "logi
             if blocked and not (assisted and wait_for_person_to_verify(page)):
                 raise RuntimeError(f"Login page: {blocked}")
             if assisted and not login.get("password"):
-                _wait_for_person_to_log_in(page, login_url, root_domain)
+                _wait_for_person_to_log_in(page, done_off, root_domain)
             else:
                 try:
                     form = _fill_login_form(page, login)
@@ -351,7 +377,7 @@ def _log_in(login: dict, root_domain: str, assisted: bool, crawl_id: str = "logi
                     # for the person at the screen. Wait for them to finish.
                     logger.info("Login needs the person | crawl_id=%s reason=%s", crawl_id, exc)
                     page.bring_to_front()
-                    _wait_for_person_to_log_in(page, login_url, root_domain)
+                    _wait_for_person_to_log_in(page, done_off, root_domain)
             logger.info("Login done | crawl_id=%s landed=%s", crawl_id, page.url)
             state = context.storage_state()
             state["loginForm"] = form
@@ -376,17 +402,167 @@ def _log_in(login: dict, root_domain: str, assisted: bool, crawl_id: str = "logi
             browser.close()
 
 
+_SAVED_LOGINS = os.path.join(tempfile.gettempdir(), "accesszen-logins")
+_SAVED_LOGIN_DAYS = 7
+
+
+def _login_file(key: str) -> str:
+    return os.path.join(_SAVED_LOGINS, hashlib.sha256(key.encode()).hexdigest()[:24] + ".json")
+
+
+def _saved_login_path(login: dict) -> str:
+    return _login_file(f"{login['url']}|{login.get('username') or ''}")
+
+
+def _read_saved(path: str) -> dict | None:
+    try:
+        if time.time() - os.path.getmtime(path) < _SAVED_LOGIN_DAYS * 86400:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _write_saved(path: str, session: dict) -> None:
+    os.makedirs(_SAVED_LOGINS, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(session, f)
+
+
+def _remove(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def forget_login(login: dict) -> None:
+    _remove(_saved_login_path(login))
+
+
+# ── "Sign in to this site": the person signs in their own way ────────────────
+# A visible window opens the site; they log in however it asks (password,
+# email code, Google...) and click "I'm signed in" (or close the window). The
+# session is kept per site, and every later audit/crawl of it uses it.
+
+def _site_path(url: str) -> str:
+    return _login_file("site|" + urlsplit(url).netloc.lower())
+
+
+def load_site_login(url: str) -> dict | None:
+    return _read_saved(_site_path(url))
+
+
+def forget_site_login(url: str) -> None:
+    _remove(_site_path(url))
+
+
+def site_login_status(url: str) -> dict:
+    path = _site_path(url)
+    saved = load_site_login(url) is not None
+    return {"saved": saved, "open": urlsplit(url).netloc.lower() in _site_windows,
+            "savedAt": datetime.fromtimestamp(os.path.getmtime(path), timezone.utc).isoformat() if saved else None}
+
+
+_site_windows: dict = {}  # host -> (done Event, thread) while a sign-in window is open
+_SITE_WINDOW_SECONDS = 600
+
+
+def open_site_login(url: str) -> None:
+    host = urlsplit(url).netloc.lower()
+    if host in _site_windows:
+        return  # already open
+    done = threading.Event()
+
+    def run():
+        from playwright.sync_api import sync_playwright
+        state = None
+        try:
+            with sync_playwright() as p:
+                # The person's own Google Chrome, maximized, without the "controlled by
+                # automated software" mode (Google sign-in refuses that); the bundled
+                # test browser only if Chrome isn't installed.
+                opts = dict(headless=False, args=BROWSER_ARGS + ["--start-maximized"],
+                            ignore_default_args=["--enable-automation"])
+                try:
+                    browser = p.chromium.launch(channel="chrome", **opts)
+                except Exception:
+                    browser = p.chromium.launch(**opts)
+                context = browser.new_context(no_viewport=True, ignore_https_errors=True)
+                page = context.new_page()
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=45000)
+                except Exception:
+                    pass  # slow site: the person can still use the window
+                page.bring_to_front()
+                deadline = time.time() + _SITE_WINDOW_SECONDS
+                # While the person types, only cookies are copied (a browser-level
+                # read that never touches the page), so closing the window still
+                # keeps the sign-in. The page itself is read once, at "I'm signed in".
+                while context.pages:  # any tab still open (sign-in may open its own)
+                    try:
+                        state = {"cookies": context.cookies(), "origins": []}
+                    except Exception:
+                        break  # window closed
+                    if done.wait(2) or time.time() > deadline:
+                        break
+                if done.is_set() and context.pages:
+                    try:
+                        last = context.pages[-1]
+                        s = context.storage_state()
+                        s["sessionStorage"] = {"origin": last.evaluate("location.origin"),
+                                               "items": last.evaluate("() => ({...sessionStorage})")}
+                        state = s
+                    except Exception:
+                        pass  # keep the cookies
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+        except Exception:
+            logger.exception("Site sign-in window failed | host=%s", host)
+        finally:
+            if state:
+                _write_saved(_site_path(url), {**state, "site": True})
+                logger.info("Site sign-in saved | host=%s", host)
+            _site_windows.pop(host, None)
+
+    t = threading.Thread(target=run, daemon=True, name=f"site-login-{host}")
+    _site_windows[host] = (done, t)
+    t.start()
+
+
+def finish_site_login(url: str) -> dict:
+    """The person clicked "I'm signed in": save and close the window."""
+    entry = _site_windows.get(urlsplit(url).netloc.lower())
+    if entry:
+        entry[0].set()
+        entry[1].join(20)
+    return site_login_status(url)
+
+
 def sign_in(login: dict, root_domain: str, assisted: bool, crawl_id: str = "login"):
     """_log_in, and if the hidden sign-in hits something only a person can do
     (robot check, OTP, SSO, popup), again in a visible window on this PC.
+    A login a person had to finish (email code, OTP, SSO) is kept on this PC
+    for 7 days, so the next scans of that site reuse it without the code.
     Returns (session, landed_url, assisted)."""
+    path = _saved_login_path(login)
+    if session := _read_saved(path):
+        logger.info("Login reused from an earlier sign-in | crawl_id=%s", crawl_id)
+        return session, session.get("landed"), assisted
     try:
-        return (*_log_in(login, root_domain, assisted, crawl_id), assisted)
+        session, landed = _log_in(login, root_domain, assisted, crawl_id)
     except RuntimeError as exc:
         if assisted or not can_ask_person() or isinstance(exc, LoginRejected):
             raise
         logger.info("Login needs a person, using a visible browser | crawl_id=%s reason=%s", crawl_id, exc)
-        return (*_log_in(login, root_domain, True, crawl_id), True)
+        assisted = True
+        session, landed = _log_in(login, root_domain, True, crawl_id)
+    if assisted:  # a person signed in: keep it (cookies; this PC's temp folder only)
+        _write_saved(path, {**session, "landed": landed, "saved": True})
+    return session, landed, assisted
 
 
 def add_session_storage(context, session) -> None:
@@ -420,10 +596,18 @@ class _CrawlState:
         self.visited: set[str] = {normalize_url(root_url)}
         self.claimed = self.scanned = self.failed = self.active = 0
         self.blocked_in_a_row = 0
-        self.cancelled = False
+        self._cancelled = False
         self.error: Exception | None = None
         self.lock = threading.Lock()
         self.more_work = threading.Condition(self.lock)
+
+    @property
+    def cancelled(self) -> bool:
+        """Live, not just between pages: Stop crawl must end the click-exploring
+        and rate-limit waits too, or the next queued crawl sits behind it."""
+        if not self._cancelled and inmemory_get_status(self.crawl_id) == "cancelled":
+            self._cancelled = True
+        return self._cancelled
 
     def next_page(self):
         """The next (url, parent_url, depth) to scan, or None when the crawl is
@@ -433,7 +617,7 @@ class _CrawlState:
             status = inmemory_get_status(self.crawl_id) or db.get_crawl_job_status(self.crawl_id)
             with self.lock:
                 if status == "cancelled":
-                    self.cancelled = True
+                    self._cancelled = True
                 if self.cancelled or self.error or self.claimed >= self.max_pages:
                     return None
                 if self.queue:
@@ -452,8 +636,13 @@ class _CrawlState:
             now = time.time()
             start = max(now, self.pause_until, self.next_request_at)
             self.next_request_at = start + self.gap
-        if start > now:
-            time.sleep(start - now)
+        while start > time.time() and not self.cancelled:  # a 15-60 s rate-limit pause ends on Stop
+            time.sleep(max(0.0, min(1.0, start - time.time())))
+        # A page audit someone is watching goes first (see audit_running); capped
+        # so a stuck audit can't hold the crawl forever.
+        give_up = time.time() + 120
+        while audits_running() and not self.cancelled and time.time() < give_up:
+            time.sleep(0.5)
 
     def slow_down(self, attempt: int):
         """The site rate-limited us (Cloudflare on oattravel.com did, at 3 pages
@@ -753,22 +942,6 @@ def _went_elsewhere(c: "_CrawlState", page, url: str, depth: int, via: str) -> b
     return True
 
 
-def _shows_bot_check(url: str) -> bool:
-    """Quick hidden look at the start page: does the site put up a bot check?"""
-    from playwright.sync_api import sync_playwright
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(args=BROWSER_ARGS)
-            page = browser.new_context(viewport={"width": 1920, "height": 1080}, ignore_https_errors=True,
-                                       user_agent=scanner_user_agent(browser)).new_page()
-            response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_timeout(1500)
-            blocked = bot_challenge_reason(response.status if response else None, *page_title_and_html(page))
-            browser.close()
-            return bool(blocked)
-    except Exception:
-        return False
-
 
 # "Please login" in place of the content: a members page that does not redirect
 # (shopkart11.in/account shows "Please Login - Login to view your account details").
@@ -815,6 +988,23 @@ def _shows_login_page(page, login_url: str | None, login_form: list | None) -> b
         return bool(login_form) and set(login_form) <= set(page.evaluate(_FORM_BOXES))
     except Exception:
         return False
+
+
+def _assistive_checks(pw_page, url: str, crawl_id: str) -> dict | None:
+    """All five Assistive Testing modules on the page already loaded for axe.
+    Never fails the page: a problem here only leaves its results out.
+    ponytail: runs on every crawled page (adds ~10-20 s each); add a per-crawl
+    off switch if large crawls get too slow."""
+    from services.url_processor import run_modules_on_page
+    try:
+        results = run_modules_on_page(pw_page, url)
+        # Display-only lists are most of the size (page-structure's landmarks hold
+        # each region's full HTML: 226 KB on one page); the drawer needs the checks.
+        heavy = {"readingList", "landmarks", "headings"}
+        return {m: {k: v for k, v in r.items() if k not in heavy} for m, r in results.items()}
+    except Exception as exc:
+        logger.info("Assistive checks skipped | crawl_id=%s url=%s reason=%s", crawl_id, url, exc)
+        return None
 
 
 def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, depth, anon_page=None) -> bool:
@@ -885,8 +1075,8 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
             c.add_links(links, url, depth + 1)
 
         # Run axe accessibility scan — same tag set as the single-page
-        # scan path (scripts/run_ada_check_python.py): WCAG 2.0 A/AA,
-        # 2.1 A/AA, and 2.2 AA. Missing the 2.1 tags here once made a
+        # scan path (scripts/run_ada_check_python.py): every WCAG A/AA
+        # tag the installed axe knows. Missing the 2.1 tags here once made a
         # crawled page under-report violations compared to scanning
         # that exact same URL from Run Audit (confirmed live
         # 2026-10-05: root page showed 4 violations via crawl, 7 via
@@ -894,7 +1084,7 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
         try:
             results = axe.run(
                 pw_page,
-                options={"runOnly": {"type": "tag", "values": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}},
+                options={"runOnly": {"type": "tag", "values": wcag_a_aa_tags()}},
             )
         except TypeError:
             results = axe.run(pw_page)
@@ -908,6 +1098,8 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
         pcount = len(axe_data.get("passes") or [])
         total_items = vcount + pcount
         pass_rate = int(pcount / total_items * 100) if total_items else 100
+        from services.scoring import score_violations
+        score = score_violations(axe_data.get("violations"))
 
         scan_result = {
             "url": url,
@@ -927,6 +1119,8 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
                 c.wait_turn()
                 section = "after_login" if _needs_login(anon_page, seen_at, has_pw, prompted) else "before_login"
 
+        scan_result["assistive"] = _assistive_checks(pw_page, url, crawl_id)
+
         db.update_crawl_page(
             page_id,
             status="scanned",
@@ -934,6 +1128,7 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
             passes=pcount,
             violations=vcount,
             pass_rate=pass_rate,
+            score=score,
             result_payload=json.dumps(scan_result),
             scanned_at=scanned_at,
         )
@@ -944,6 +1139,7 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
             passes=pcount,
             violations=vcount,
             pass_rate=pass_rate,
+            score=score,
             scanned_at=scanned_at,
         )
         # Few links: the site's menus/cards are probably buttons. Click the
@@ -951,6 +1147,7 @@ def _scan_one_page(c: _CrawlState, pw_page, axe, PWTimeout, url, parent_url, dep
         # changes the page). Never on the login page.
         if link_count is not None and link_count < _FEW_LINKS and not signed_out:
             try:
+                _back_to(pw_page, url, reload=True)  # the assistive checks pressed Tab and opened dialogs
                 _discover_by_clicking(c, pw_page, url, depth)
             except Exception as exc:
                 logger.info("Button discovery stopped | crawl_id=%s url=%s reason=%s", crawl_id, url, exc)
@@ -991,6 +1188,11 @@ def crawl_site_task(
     Playwright browser, take pages from a shared queue, run axe on each and
     persist results to DB and the in-memory fallback.
     """
+    # Stopped while waiting its turn: marking it "running" here would undo the
+    # cancel and run the whole crawl anyway (2026-12-09).
+    if ((db.get_crawl_job(crawl_id) or {}).get("status")) == "cancelled":
+        logger.info("Crawl skipped, cancelled while queued | crawl_id=%s", crawl_id)
+        return {"crawl_id": crawl_id, "status": "cancelled", "total_scanned": 0}
     started_at = _utcnow_iso()
     db.update_crawl_job_status(crawl_id, "running", started_at=started_at)
     inmemory_update_crawl(crawl_id, status="running", started_at=started_at)
@@ -1000,11 +1202,9 @@ def crawl_site_task(
     )
 
     root_domain = get_root_domain(root_url)
-    # No "visible browser" setting: if the site shows a bot check, the crawl
-    # switches to a visible window on this PC by itself, for the person to pass it.
-    if not assisted and can_ask_person() and _shows_bot_check(root_url):
-        logger.info("Crawl needs a person (bot check), using a visible browser | crawl_id=%s", crawl_id)
-        assisted = True
+    # Hidden unless the person asked for a visible browser: popping windows up by
+    # itself for bot checks (Cloudflare) interrupted demos (2026-12-09). Site
+    # sign-in still opens one when a person must finish the login (sign_in).
     c = _CrawlState(crawl_id, root_url, root_domain, max_depth, max_pages, assisted)
 
     try:
@@ -1016,12 +1216,15 @@ def crawl_site_task(
             # waiting behind every public page found from the start page.
             if get_root_domain(landed) == root_domain:
                 c.add_links([landed], None, 1, first=True)
-            c.login_url = login["url"]
-            login_norm = normalize_url(login["url"])
-            if login_norm not in c.visited:  # also scan the login page, signed out
-                c.visited.add(login_norm)
-                c.queue.append((login["url"], None, 0))
-            c.signed_out_urls.add(login_norm)
+            if not login.get("from_page"):  # no login URL given: the start page isn't a login page
+                c.login_url = login["url"]
+                login_norm = normalize_url(login["url"])
+                if login_norm not in c.visited:  # also scan the login page, signed out
+                    c.visited.add(login_norm)
+                    c.queue.append((login["url"], None, 0))
+                c.signed_out_urls.add(login_norm)
+        elif not paired:  # signed in earlier with "Sign in to this site" (a paired signed-out crawl stays signed out)
+            c.session = load_site_login(root_url)
         # "Pages to include": pages the crawler can't reach by links (menus made
         # of buttons, e.g. shopkart11.in), scanned first.
         if extra_urls:

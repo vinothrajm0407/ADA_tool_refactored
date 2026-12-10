@@ -5,7 +5,7 @@ import { useAutoFixSupport, autoFixUnavailableReason } from '../../utils/autoFix
 import { getRuleTitle, getRuleWho } from '../../config/axeFixGuidance';
 import { trackJob } from '../../utils/jobs';
 
-const IMPACT = { critical: 'text-coral bg-coral/10', serious: 'text-amber bg-amber/10', moderate: 'text-blue-600 bg-blue-50', minor: 'text-body bg-gray-100' };
+const IMPACT = { critical: 'text-coral-700 bg-coral/10', serious: 'text-amber-800 bg-amber/10', moderate: 'text-blue-700 bg-blue-50', minor: 'text-body bg-gray-100' };
 
 function pathOf(url) {
   try { const u = new URL(url); return u.pathname === '/' ? u.hostname : u.pathname; } catch { return url; }
@@ -13,11 +13,11 @@ function pathOf(url) {
 
 function FixState({ fix }) {
   if (!fix) return null;
-  const [label, cls] = fix.pr_state === 'merged' && fix.still_live ? ['Merged, but still on the live site', 'text-amber bg-amber/10']
-    : fix.pr_state === 'merged' ? ['Fixed — merged', 'text-sage bg-sage/10']
-    : fix.pr_state === 'open' ? [fix.approval_status === 'changes_requested' ? 'Changes requested' : 'PR awaiting approval', 'text-amber bg-amber/10']
+  const [label, cls] = fix.pr_state === 'merged' && fix.still_live ? ['Merged, but still on the live site', 'text-amber-800 bg-amber/10']
+    : fix.pr_state === 'merged' ? ['Fixed — merged', 'text-sage-700 bg-sage/10']
+    : fix.pr_state === 'open' ? [fix.approval_status === 'changes_requested' ? 'Changes requested' : 'PR awaiting approval', 'text-amber-800 bg-amber/10']
     : fix.pr_state === 'closed' ? ['PR closed', 'text-body bg-gray-100']
-    : fix.status === 'failed' ? ['Last fix failed', 'text-coral bg-coral/10'] : [null, null];
+    : fix.status === 'failed' ? ['Last fix failed', 'text-coral-700 bg-coral/10'] : [null, null];
   if (!label) return null;
   return (
     <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${cls}`}
@@ -31,20 +31,20 @@ function FixState({ fix }) {
 
 function Outcome({ result }) {
   if (result.error && !result.pr_url) {
-    return <p className="text-[12px] text-coral flex items-start gap-1.5" role="alert"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{result.error}</p>;
+    return <p className="text-xs text-coral-700 flex items-start gap-1.5 m-0" role="alert"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{result.error}</p>;
   }
   const checked = (result.pages_checked || []).filter(p => p.fixed !== null);
   const clean = checked.filter(p => p.fixed).length;
   return (
-    <div className="text-[12px] space-y-1" role="status">
-      <p className="text-sage font-semibold flex items-center gap-1.5"><CheckCircle2 size={13} />
+    <div className="text-xs space-y-1" role="status">
+      <p className="text-sage-700 font-semibold flex items-center gap-1.5 m-0"><CheckCircle2 size={13} aria-hidden="true" />
         {result.duplicate ? 'A pull request for this root cause is already open.' : 'Fixed once at the source — one pull request for every affected page.'}
         {result.pr_url && <a href={result.pr_url} target="_blank" rel="noopener noreferrer" className="text-teal hover:underline inline-flex items-center gap-0.5">
           Open PR <ExternalLink size={10} /></a>}
       </p>
       {checked.length > 0 && (
         <p className="text-body">Re-scanned {checked.length} other affected page{checked.length !== 1 ? 's' : ''} against the patched build:
-          <b className={clean === checked.length ? ' text-sage' : ' text-amber'}> {clean} of {checked.length} clean</b>.</p>
+          <b className={clean === checked.length ? ' text-sage-700' : ' text-amber-800'}> {clean} of {checked.length} clean</b>.</p>
       )}
       {!result.duplicate && <p className="text-body">It now waits for an Approver in Fix History.</p>}
     </div>
@@ -69,43 +69,43 @@ function RootCauseRow({ rc, crawlId, repoConnected, support, onFixed }) {
   }
 
   return (
-    <li className="px-5 py-4 border-t border-gray-100 first:border-t-0">
+    <li className="px-4 py-3 border-0 border-t border-solid border-gray-100">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-[13.5px] font-semibold text-ink" title={rc.help}>{getRuleTitle(rc.rule_id, rc.help)}</p>
-            {rc.impact && <span className={`text-[10.5px] font-semibold uppercase px-1.5 py-0.5 rounded ${IMPACT[rc.impact] || IMPACT.minor}`}>{rc.impact}</span>}
+            <p className="text-sm font-semibold text-ink m-0" title={rc.help}>{getRuleTitle(rc.rule_id, rc.help)}</p>
+            {rc.impact && <span className={`text-[11px] font-semibold uppercase px-1.5 py-0.5 rounded ${IMPACT[rc.impact] || IMPACT.minor}`}>{rc.impact}</span>}
             <FixState fix={rc.fix} />
           </div>
-          {getRuleWho(rc.rule_id) && <p className="text-[12px] text-body mt-0.5 mb-0">{getRuleWho(rc.rule_id)}</p>}
-          <p className="text-[12px] text-body mt-0.5">
+          {getRuleWho(rc.rule_id) && <p className="text-xs text-body mt-0.5 mb-0">{getRuleWho(rc.rule_id)}</p>}
+          <p className="text-xs text-body mt-0.5 mb-0">
             <b className="text-ink">{rc.page_count} pages</b> · {rc.occurrences} element{rc.occurrences !== 1 ? 's' : ''} ·
             <span className="font-mono"> {rc.rule_id}</span>
           </p>
           <code className="block mt-1.5 text-[11px] bg-gray-50 border border-gray-100 rounded-lg px-2.5 py-1.5 text-ink truncate" title={rc.html}>{rc.html}</code>
           <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-            className="mt-1.5 text-[11.5px] font-medium text-teal hover:underline inline-flex items-center gap-1">
+            className="mt-1.5 text-xs font-semibold text-teal hover:underline inline-flex items-center gap-1">
             {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {open ? 'Hide' : 'Show'} affected pages
           </button>
           {open && (
-            <ul className="mt-1.5 grid sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[11.5px] text-body list-none pl-0">
+            <ul className="mt-1.5 grid sm:grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-body list-none pl-0">
               {rc.pages.map(u => <li key={u} className="truncate" title={u}>{pathOf(u)}</li>)}
               {rc.page_count > rc.pages.length && <li>…and {rc.page_count - rc.pages.length} more</li>}
             </ul>
           )}
         </div>
         <div className="shrink-0 text-right max-w-[260px]">
-          {unavailable ? <p className="text-[11.5px] text-body">{unavailable}</p>
-            : !repoConnected ? <p className="text-[11.5px] text-body">Connect this site’s repo under Connected Repos to fix it at the source.</p>
+          {unavailable ? <p className="text-xs text-body m-0">{unavailable}</p>
+            : !repoConnected ? <p className="text-xs text-body m-0">Connect this site’s repo under Connected Repos to fix it at the source.</p>
             : (
               <button type="button" onClick={fix} disabled={busy || hasOpenPr}
-                className="btn-primary text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="btn-primary inline-flex items-center gap-1.5 disabled:opacity-50"
                 title={hasOpenPr ? 'This root cause already has a pull request' : undefined}>
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
                 {busy ? 'Fixing…' : `Fix once · ${rc.page_count} pages`}
               </button>
             )}
-          {busy && <p className="text-[11px] text-body mt-1.5">Finding the source, building, then re-scanning other affected pages — this takes a few minutes. You can leave this page — the bell at the top tells you when it’s done.</p>}
+          {busy && <p className="text-[11px] text-body mt-1.5 mb-0">Finding the source, building, then re-scanning other affected pages — this takes a few minutes. You can leave this page — the bell at the top tells you when it’s done.</p>}
         </div>
       </div>
       {result && <div className="mt-3"><Outcome result={result} /></div>}
@@ -139,19 +139,19 @@ export default function RootCausesPanel({ crawlId, isComplete }) {
   const pagesHit = list.length ? Math.max(...list.map(r => r.page_count)) : 0;
 
   return (
-    <section className="bg-white rounded-2xl border border-gray-100" aria-labelledby="root-causes-title">
-      <div className="px-5 py-4 border-b border-gray-100 flex items-start gap-3">
-        <span className="w-8 h-8 rounded-lg bg-teal-50 text-teal flex items-center justify-center shrink-0"><Layers size={16} /></span>
+    <section className="card overflow-hidden" aria-labelledby="root-causes-title">
+      <div className="px-4 pt-3 pb-2.5 flex items-start gap-3">
+        <span className="w-8 h-8 rounded-lg bg-iris-100 text-iris-700 flex items-center justify-center shrink-0" aria-hidden="true"><Layers size={16} /></span>
         <div>
-          <h3 id="root-causes-title" className="font-heading font-semibold text-sm text-ink m-0">Fix at the source</h3>
-          <p className="text-xs text-body mt-0.5">
+          <h2 id="root-causes-title" className="font-heading font-semibold text-base text-ink m-0">Fix at the source</h2>
+          <p className="text-xs text-body mt-0.5 mb-0">
             {data === null ? 'Tracing problems back to shared components…'
               : data.error ? data.error
               : <>{list.length} problem{list.length !== 1 ? 's' : ''} repeat across pages — up to <b className="text-ink">{pagesHit} of {data.scanned_pages}</b> pages from one piece of shared markup. Fix each once and every page is fixed.</>}
           </p>
         </div>
       </div>
-      {data === null && <div className="px-5 py-4"><div className="h-14 rounded-xl bg-gray-100 animate-pulse" /></div>}
+      {data === null && <div className="px-4 pb-3"><div className="h-14 rounded-lg bg-gray-100 animate-pulse" /></div>}
       {list.length > 0 && (
         <ul className="list-none m-0 p-0">
           {shown.map(rc => (
@@ -160,8 +160,8 @@ export default function RootCausesPanel({ crawlId, isComplete }) {
         </ul>
       )}
       {list.length > 5 && (
-        <div className="px-5 py-3 border-t border-gray-100">
-          <button type="button" onClick={() => setShowAll(s => !s)} className="text-[12px] font-medium text-teal hover:underline">
+        <div className="px-4 py-2 border-0 border-t border-solid border-gray-100">
+          <button type="button" onClick={() => setShowAll(s => !s)} className="text-xs font-semibold text-teal hover:underline">
             {showAll ? 'Show top 5' : `Show all ${list.length}`}
           </button>
         </div>

@@ -1,11 +1,13 @@
 import { apiFetch } from '../../utils/api';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { CheckCircle, AlertTriangle, RotateCcw, Monitor, Search, History, Play, Loader2, AlertCircle, X, ChevronDown, ChevronRight } from 'lucide-react';
+import {
+  CheckCircle, AlertTriangle, RotateCcw, Monitor, Search, History, Loader2, AlertCircle, X, ChevronDown,
+  ArrowRight, Flame, TrendingUp, TrendingDown, Minus,
+} from 'lucide-react';
 import ViolationRow from './ViolationList';
 import FixPageBar from './FixPageBar';
 import IncompleteList from './IncompleteList';
 import ScreenshotModal from './ScreenshotModal';
-import AssistiveTestDropdown from './AssistiveTestDropdown';
 import AssistiveResultView, { MODULE_LABELS } from '../assistive/AssistiveResultView';
 import {
   nsComputeScore, nsScoreGradeInfo, nsScoreMessage,
@@ -20,7 +22,23 @@ import { useApp } from '../../context/AppContext';
 import ScoreRing from '../ui/ScoreRing';
 import { getRuleTitle } from '../../config/axeFixGuidance';
 
-// Inline results for tests started from AssistiveTestDropdown — one collapsible
+const scoreColor = (s) => (s >= 70 ? '#16a34a' : s >= 50 ? '#d97706' : '#dc2626');
+
+const SEV_CHIP = 'inline-flex items-center h-7 px-2.5 rounded-full border border-solid text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors';
+const SEV_CHIP_STYLE = {
+  critical: { on: 'bg-coral text-white border-coral',             off: 'text-coral-700 border-coral/30 hover:border-coral' },
+  serious:  { on: 'bg-terracotta text-white border-terracotta',   off: 'text-terracotta border-terracotta/30 hover:border-terracotta' },
+  moderate: { on: 'bg-amber text-white border-amber',             off: 'text-amber-800 border-amber/40 hover:border-amber' },
+  minor:    { on: 'bg-sage text-white border-sage',               off: 'text-sage-700 border-sage/30 hover:border-sage' },
+};
+const SEV_HINT = {
+  critical: 'Blocks people from using the page. Fix first.',
+  serious: 'Major barriers for many users',
+  moderate: 'Causes difficulty',
+  minor: 'Small annoyances',
+};
+
+// Inline results for assistive tests — one collapsible
 // card per module that's running/finished/errored, right on the scan results view.
 function AssistiveResultsPanel({ sessionId }) {
   const { scanSessions, updateSessionAssistive } = useApp();
@@ -32,30 +50,31 @@ function AssistiveResultsPanel({ sessionId }) {
   return (
     <div className="space-y-3">
       {entries.map(([moduleId, state]) => (
-        <div key={moduleId} className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
+        <div key={moduleId} className="card overflow-hidden">
+          <div className="flex items-center justify-between gap-3 px-3 h-9 border-0 border-b border-solid border-gray-100">
             <span className="font-heading font-semibold text-sm text-ink">
               {MODULE_LABELS[moduleId] ?? moduleId}
             </span>
             <div className="flex items-center gap-3">
               {state.status === 'running' && (
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-teal">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal">
                   <Loader2 size={13} className="animate-spin" /> Running…
                 </span>
               )}
               {state.status === 'error' && (
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-coral">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-coral-700">
                   <AlertCircle size={13} /> {state.error}
                 </span>
               )}
               <button type="button" onClick={() => updateSessionAssistive(sessionId, moduleId, undefined)}
-                className="text-gray-400 hover:text-ink">
+                aria-label={`Close ${MODULE_LABELS[moduleId] ?? moduleId} results`}
+                className="text-gray-500 hover:text-ink">
                 <X size={14} />
               </button>
             </div>
           </div>
           {state.status === 'done' && (
-            <div className="p-5">
+            <div className="p-4">
               <AssistiveResultView result={state.result} />
             </div>
           )}
@@ -65,19 +84,43 @@ function AssistiveResultsPanel({ sessionId }) {
   );
 }
 
-const HERO_BTN = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold border border-solid border-white/20 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60';
-
 function StatTile({ value, label, tone, onClick, ...rest }) {
+  const cls = 'min-w-[84px] rounded-lg border border-solid border-gray-200 bg-white px-3 py-1.5 text-left';
   const inner = (
     <>
-      <p className={`font-heading font-bold text-3xl leading-none m-0 tabular-nums ${tone}`}>{value}</p>
-      <p className="text-xs text-body mt-1.5 mb-0 font-medium">{label}</p>
+      <p className={`font-heading font-bold text-xl leading-none m-0 tabular-nums ${tone}`}>{value}</p>
+      <p className="text-xs text-body mt-1 mb-0">{label}</p>
     </>
   );
-  const cls = 'rounded-xl bg-white px-4 py-4 text-center shadow-sm';
   return onClick
-    ? <button type="button" onClick={onClick} {...rest} className={`${cls} border-0 hover:shadow-md transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70`}>{inner}</button>
+    ? <button type="button" onClick={onClick} {...rest} className={`${cls} cursor-pointer hover:border-gray-300 hover:shadow-soft transition-[box-shadow,border-color]`}>{inner}</button>
     : <div className={cls}>{inner}</div>;
+}
+
+// Small titled card for the right-hand helper column; optionally collapsible.
+function HelperCard({ icon: Icon, title, hint, children, collapsible = false, defaultOpen = true }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const head = (
+    <>
+      {Icon && <Icon size={14} className="text-teal flex-shrink-0" aria-hidden="true" />}
+      <span className="font-heading font-semibold text-sm text-ink flex-1">{title}</span>
+      {hint && <span className="text-xs text-body">{hint}</span>}
+      {collapsible && <ChevronDown size={14} aria-hidden="true" className={`text-gray-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />}
+    </>
+  );
+  return (
+    <section className="card">
+      {collapsible ? (
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+          className="w-full flex items-center gap-2 px-3 h-9 text-left cursor-pointer hover:bg-gray-50 rounded-xl">
+          {head}
+        </button>
+      ) : (
+        <h2 className="m-0 flex items-center gap-2 px-3 h-9">{head}</h2>
+      )}
+      {open && <div className="px-3 pb-3 reveal-down">{children}</div>}
+    </section>
+  );
 }
 
 // ─── Count-up animation hook ─────────────────────────────────────────────────
@@ -102,113 +145,45 @@ function useCountUp(target, duration = 550) {
   return count;
 }
 
-// ─── Scan comparison card ────────────────────────────────────────────────────
+// ─── Since last scan ─────────────────────────────────────────────────────────
 
 function ScanComparison({ currentScore, currentTotal, scanUrl, prevScan }) {
-  if (!prevScan) return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-6">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="font-heading font-semibold text-base leading-none text-ink">Comparison</span>
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-body bg-gray-100 px-2 py-0.5 rounded-full">No prior scan</span>
-      </div>
-      <p className="text-sm text-body leading-relaxed">
-        After fixing accessibility issues and re-scanning, improvement metrics will appear here automatically.
+  if (!prevScan) {
+    return (
+      <p className="text-xs text-body m-0 leading-snug">
+        No earlier scan of this page yet. Fix a few issues, scan again, and the change shows up here.
       </p>
-    </div>
-  );
+    );
+  }
   const violDiff  = currentTotal - prevScan.totalViolations;
   const scoreDiff = currentScore - prevScan.score;
+  const better = violDiff < 0 || scoreDiff > 0;
+  const worse  = violDiff > 0 || scoreDiff < 0;
+  const Icon = better ? TrendingDown : worse ? TrendingUp : Minus;
+  const tone = better ? 'bg-sage/10 text-sage-700' : worse ? 'bg-coral/10 text-coral-700' : 'bg-gray-100 text-body';
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-6">
-      <div className="flex items-center gap-2 mb-4">
-        <span className="font-heading font-semibold text-base leading-none text-ink">Comparison</span>
-        {prevScan.url && prevScan.url !== scanUrl && (
-          <span className="text-[10px] text-body font-mono truncate max-w-[180px]"title={prevScan.url}>
-            vs {prevScan.url}
-          </span>
+    <div>
+      <div className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${tone}`}>
+        <Icon size={14} aria-hidden="true" />
+        {violDiff === 0 && scoreDiff === 0 ? 'No change since the last scan' : (
+          <>
+            {violDiff === 0 ? 'Same failed rules' : `${Math.abs(violDiff)} ${violDiff < 0 ? 'fewer' : 'more'} failed rule${Math.abs(violDiff) === 1 ? '' : 's'}`}
+            {scoreDiff !== 0 && ` · score ${scoreDiff > 0 ? '+' : ''}${scoreDiff}`}
+          </>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-3 text-center">
-        <div className="bg-gray-50 rounded-xl p-3">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-body mb-2">Previous</p>
-          <p className="text-2xl font-heading font-bold text-body">{prevScan.totalViolations}</p>
-          <p className="text-[11px] text-body mt-0.5">rules failed</p>
-          <p className="text-xs font-semibold text-body mt-1">{prevScan.score}/100</p>
-        </div>
-        <div className="flex flex-col items-center justify-center gap-1">
-          <p className={`text-2xl font-heading font-bold ${violDiff < 0 ?'text-sage': violDiff > 0 ?'text-coral':'text-body'}`}>
-            {violDiff > 0 ? '+' : ''}{violDiff}
-          </p>
-          <p className="text-[10px] text-body">rules failed</p>
-          <p className={`text-xs font-semibold ${scoreDiff > 0 ?'text-teal': scoreDiff < 0 ?'text-coral':'text-body'}`}>
-            {scoreDiff !== 0 ? `${scoreDiff > 0 ? '+' : ''}${scoreDiff} score` : 'No change'}
-          </p>
-        </div>
-        <div className="bg-gray-50 rounded-xl p-3">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-body mb-2">Current</p>
-          <p className="text-2xl font-heading font-bold text-ink">{currentTotal}</p>
-          <p className="text-[11px] text-body mt-0.5">rules failed</p>
-          <p className="text-xs font-semibold text-body mt-1">{currentScore}/100</p>
-        </div>
-      </div>
-      {violDiff < 0 && (
-        <div className="mt-4 flex items-center gap-2 bg-teal/5 border border-teal/15 rounded-xl px-4 py-2.5">
-          <span className="text-teal font-bold text-sm">↑</span>
-          <p className="text-sm text-teal font-medium">
-            {Math.abs(violDiff)} fewer failed rule{Math.abs(violDiff) !== 1 ? 's' : ''} since last scan
-          </p>
-        </div>
-      )}
-      {violDiff > 0 && (
-        <div className="mt-4 flex items-center gap-2 bg-coral/5 border border-coral/15 rounded-xl px-4 py-2.5">
-          <span className="text-coral font-bold text-sm">↓</span>
-          <p className="text-sm text-coral font-medium">
-            {violDiff} more failed rule{violDiff !== 1 ? 's' : ''} than last scan — review recent changes
-          </p>
-        </div>
-      )}
+      <p className="text-xs text-body mt-1.5 mb-0 tabular-nums">
+        Before: {prevScan.totalViolations} rules failed · {prevScan.score}/100
+        {prevScan.url && prevScan.url !== scanUrl && (
+          <span className="block truncate font-mono text-[11px]" title={prevScan.url}>{prevScan.url}</span>
+        )}
+      </p>
+      {violDiff > 0 && <p className="text-xs text-coral-700 mt-1 mb-0">Review recent changes.</p>}
     </div>
   );
 }
 
-// ─── Issue navigator sidebar ─────────────────────────────────────────────────
-
-function IssueNavigator({ sevBreak, totalViolations, onNavigate }) {
-  if (totalViolations === 0) return null;
-  return (
-    <nav aria-label="Issue navigator"className="bg-white rounded-2xl border border-gray-100 p-4">
-      <p className="text-[10px] font-bold uppercase tracking-widest text-body mb-3">Navigate</p>
-      <div className="space-y-0.5">
-        <button
-          type="button"
-          onClick={() => onNavigate('all')}
-          className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs hover:bg-teal/5 transition-colors text-left"
-        >
-          <span className="font-semibold text-ink">All Issues</span>
-          <span className="font-bold text-body">{totalViolations}</span>
-        </button>
-        {NS_SEVERITY_ROWS.map(({ key, label, dot }) => {
-          const count = sevBreak[key] || 0;
-          if (!count) return null;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => onNavigate(key)}
-              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs hover:bg-gray-50 transition-colors text-left"
-            >
-              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dot}`} />
-              <span className="flex-1 text-body">{label}</span>
-              <span className="font-bold text-ink">{count}</span>
-            </button>
-          );
-        })}
-      </div>
-    </nav>
-  );
-}
-
-// ─── Viewport comparison panel ───────────────────────────────────────────────
+// ─── Other screen sizes ──────────────────────────────────────────────────────
 
 function ViewportComparisonPanel({ scanUrl, currentViolations }) {
   const currentScore = nsComputeScore(currentViolations);
@@ -260,54 +235,42 @@ function ViewportComparisonPanel({ scanUrl, currentViolations }) {
   }));
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-6">
-      <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-2">
-          <Monitor className="w-4 h-4 text-teal flex-shrink-0" />
-          <span className="font-heading font-semibold text-base leading-none text-ink">Viewport Comparison</span>
-        </div>
-        <span className="text-[10px] font-semibold text-body bg-gray-100 px-2 py-0.5 rounded-full">Beta</span>
-      </div>
-      <p className="text-xs text-body mb-4 leading-relaxed">
-        Run independent scans per viewport to detect responsive layout differences.
+    <div>
+      <p className="text-xs text-body mt-0 mb-2 leading-snug">
+        Scan the same page at other screen sizes to catch layout-specific problems.
       </p>
-      <div className="space-y-2">
+      <ul className="m-0 p-0 list-none space-y-1">
         {rows.map(vp => (
-          <div key={vp.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-gray-50">
-            <div className="w-16 flex-shrink-0">
-              <p className="text-xs font-semibold text-ink">{vp.label}</p>
-              <p className="text-[10px] text-body">{vp.width}px</p>
-            </div>
+          <li key={vp.id} className="flex items-center gap-2 h-8 px-2 rounded-lg bg-gray-50 text-xs">
+            <span className="w-[84px] flex-shrink-0 font-semibold text-ink">
+              {vp.label} <span className="font-normal text-body">{vp.width}</span>
+            </span>
             {vp.data ? (
-              <div className="flex-1 flex items-center gap-2 min-w-0">
-                <span className="text-sm font-bold text-ink">{vp.data.violations}</span>
-                <span className="text-xs text-body truncate">violations · {vp.data.score}/100</span>
-                {!vp.isBase && vp.data.violations !== currentTotal && (
-                  <span className={`ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0 ${vp.data.violations > currentTotal ? 'text-coral bg-coral/10' : 'text-sage bg-sage/10'}`}>
+              <>
+                <span className="text-body tabular-nums truncate">{vp.data.violations} violations · {vp.data.score}/100</span>
+                {vp.isBase ? (
+                  <span className="ml-auto text-[11px] font-semibold text-teal">This scan</span>
+                ) : vp.data.violations !== currentTotal ? (
+                  <span className={`ml-auto text-[11px] font-bold ${vp.data.violations > currentTotal ? 'text-coral-700' : 'text-sage-700'}`}>
                     {vp.data.violations > currentTotal ? '+' : ''}{vp.data.violations - currentTotal}
                   </span>
+                ) : (
+                  <span className="ml-auto text-[11px] text-body">No diff</span>
                 )}
-                {vp.isBase && <span className="ml-auto text-[10px] font-semibold text-teal bg-teal/10 px-2 py-0.5 rounded-full flex-shrink-0">Current</span>}
-                {!vp.isBase && vp.data.violations === currentTotal && (
-                  <span className="ml-auto text-[10px] text-body flex-shrink-0">No diff</span>
-                )}
-              </div>
+              </>
             ) : (
               <button
                 type="button"
                 onClick={() => runScan(vp)}
                 disabled={!!scanning}
-                className="flex-1 flex items-center gap-1.5 text-xs text-teal font-semibold hover:text-teal/80 disabled:opacity-50 transition-colors"
+                className="ml-auto inline-flex items-center gap-1.5 font-semibold text-teal hover:underline disabled:opacity-50 disabled:no-underline"
               >
-                {scanning === vp.id
-                  ? <><span className="w-3 h-3 border border-teal/40 border-t-teal rounded-full animate-spin flex-shrink-0" />Scanning {vp.label}…</>
-                  : <>+ Scan {vp.label}</>
-                }
+                {scanning === vp.id ? <><Loader2 size={12} className="animate-spin" /> Scanning…</> : `Scan ${vp.label}`}
               </button>
             )}
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
@@ -324,31 +287,23 @@ export default function ScanResults({ violations, passes, incomplete = [], scanR
   const [searchQuery, setSearchQuery]   = useState('');
   const [wcagFilter, setWcagFilter]     = useState('all');
   const savedRef = useRef(false);
-  const [appeared, setAppeared]           = useState(false);
   const [highlightSection, setHighlight]  = useState(null);
   const hlTimerRef                        = useRef(null);
+  // Which severity groups are open (null = only the worst one).
+  const [openGroups, setOpenGroups] = useState(null);
 
   // Element count (one per affected node), not rule count — matches how axe
   // DevTools' own "Total Issues" tallies (a single rule violated by 7
   // elements reads as 7, not 1).
   const violCount       = useCountUp(nsTotalElementCount(violations));
   const passCount       = useCountUp(passes.length);
-  const [showIncomplete, setShowIncomplete] = useState(false);
-
-  useEffect(() => {
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) { setAppeared(true); return; }
-    const t = setTimeout(() => setAppeared(true), 40);
-    return () => clearTimeout(t);
-  }, []);
 
   const score     = nsComputeScore(violations);
   const gradeInfo = nsScoreGradeInfo(score);
   const sevBreak  = nsBuildSeverityBreakdown(violations);
   const risk      = p4riskLevel(score, sevBreak);
   const wcagLabel = p4wcagLabel(violations);
-  const sevTotal  = NS_SEVERITY_ROWS.reduce((n, { key }) => n + (sevBreak[key] || 0), 0);
-  const topIssues = nsBuildTopIssues(violations);
+  const topIssues = nsBuildTopIssues(violations).slice(0, 5);
   const maxCount  = topIssues.length > 0 ? topIssues[0].count : 1;
 
   const [prevScan, setPrevScan] = useState(null);
@@ -391,363 +346,313 @@ export default function ScanResults({ violations, passes, incomplete = [], scanR
 
   // Worst first, then by how many elements are affected — so the top of the list is what to fix first.
   const SEV_ORDER = { critical: 0, serious: 1, moderate: 2, minor: 3 };
+  const impactOf = (v) => (v.impact || 'minor').toLowerCase();
   const finalViolations = [...(wcagFilter === 'all'
     ? searchFiltered
     : searchFiltered.filter(v => p4wcagLevel(v) === wcagFilter))]
     .sort((a, b) =>
-      (SEV_ORDER[(a.impact || 'minor').toLowerCase()] ?? 3) - (SEV_ORDER[(b.impact || 'minor').toLowerCase()] ?? 3)
+      (SEV_ORDER[impactOf(a)] ?? 3) - (SEV_ORDER[impactOf(b)] ?? 3)
       || (b.nodes?.length ?? 0) - (a.nodes?.length ?? 0));
 
-  const impactCount = (imp) => violations.filter(v => (v.impact || 'minor').toLowerCase() === imp).length;
+  const impactCount = (imp) => violations.filter(v => impactOf(v) === imp).length;
+  const worstImpact = NS_IMPACT_FILTER.find(imp => impactCount(imp) > 0) ?? 'critical';
 
-  const scrollToSection = useCallback((id, key) => {
-    if (hlTimerRef.current) clearTimeout(hlTimerRef.current);
-    setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 30);
-    setHighlight(key);
-    hlTimerRef.current = setTimeout(() => setHighlight(null), 1600);
-  }, []);
-
-  const scrollToViolation = (ruleId) => {
-    setFilterImpact('all');
-    setTimeout(() => {
-      document.getElementById(`nsvi-${ruleId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  };
-
-  const handleNavigate = (key) => {
-    setFilterImpact(key);
-    setSearchQuery('');
-    setWcagFilter('all');
-    setTimeout(() => {
-      document.getElementById('ns-violations-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 50);
+  const flash = useCallback(() => {
     if (hlTimerRef.current) clearTimeout(hlTimerRef.current);
     setHighlight('violations');
     hlTimerRef.current = setTimeout(() => setHighlight(null), 1600);
+  }, []);
+
+  const scrollToList = () => {
+    setTimeout(() => document.getElementById('ns-violations-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+    flash();
+  };
+
+  const scrollToViolation = (ruleId) => {
+    setFilterImpact('all');
+    setSearchQuery('');
+    setWcagFilter('all');
+    const imp = impactOf(violations.find(v => v.id === ruleId) || {});
+    setOpenGroups(prev => new Set([...(prev ?? [worstImpact]), imp]));
+    setTimeout(() => {
+      document.getElementById(`nsvi-${ruleId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
   };
 
   const areaGroups = groupMode === 'area' ? nsGroupByArea(finalViolations) : [];
   const hasActiveFilter = filterImpact !== 'all' || searchQuery.trim() || wcagFilter !== 'all';
+  const clearFilters = () => { setFilterImpact('all'); setSearchQuery(''); setWcagFilter('all'); };
+  // Long unfiltered lists are grouped by severity, worst group open.
+  const sevGroups = NS_IMPACT_FILTER.map(key => ({ key, items: finalViolations.filter(v => impactOf(v) === key) })).filter(g => g.items.length);
+  const useSevGroups = groupMode === 'rule' && !hasActiveFilter && finalViolations.length > 5;
+  const groupOpen = (k) => (openGroups ? openGroups.has(k) : k === worstImpact);
+  const toggleGroup = (k) => setOpenGroups(prev => {
+    const n = new Set(prev ?? [worstImpact]);
+    n.has(k) ? n.delete(k) : n.add(k);
+    return n;
+  });
+
+  const row = (v, i) => (
+    <div key={v.id ?? i} id={`nsvi-${v.id ?? i}`}>
+      <ViolationRow violation={v} pageUrl={scanUrl} sessionId={sessionId} />
+    </div>
+  );
 
   return (
-    <div className={`space-y-4 transition-all duration-300 ${appeared ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}`}>
+    <div className="space-y-3 stagger">
 
-      {/* Main content — fades in + drifts up as reveal card fades out */}
-      <div className="space-y-4">
-
-      {/* Report hero: where the scan stands at a glance */}
-      <section aria-label="Scan summary" className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-teal text-white p-6 lg:p-8 shadow-glow">
-        <div aria-hidden="true" className="absolute -top-24 -right-16 w-80 h-80 rounded-full bg-white/10 blur-3xl" />
-        <div className="relative">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 rounded-full px-3 py-1">
-                <CheckCircle className="w-3.5 h-3.5" /> Scan complete
-              </span>
-              <a href={scanUrl} target="_blank" rel="noreferrer" className="block mt-3 text-base lg:text-lg font-heading font-semibold text-white hover:underline break-all max-w-2xl">
-                {scanUrl}
-              </a>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {hasPageScreenshot && (
-                <button type="button" onClick={() => setPageScreenshotOpen(true)} className={HERO_BTN}>
-                  <Monitor className="w-3.5 h-3.5" /> View screenshot
-                </button>
-              )}
-              <button type="button" onClick={onReset} className={HERO_BTN}>
-                <RotateCcw className="w-3.5 h-3.5" /> Scan another
-              </button>
-              <button type="button" onClick={() => navigate('scan-history')} className={HERO_BTN}>
-                <History className="w-3.5 h-3.5" /> View history
-              </button>
-            </div>
-          </div>
-
+      {/* Summary: where the scan stands at a glance */}
+      <section
+        aria-label="Scan summary"
+        className="card accent-top px-4 py-3.5 shadow-pop border-teal/25 bg-gradient-to-br from-white via-white to-teal/[0.07]"
+        style={scanRan ? { '--accent': scoreColor(score) } : undefined}
+      >
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           {scanRan ? (
-            <div className="mt-7 grid lg:grid-cols-[auto_1fr] gap-8 items-center">
-              <div className="flex items-center gap-5">
-                <ScoreRing value={score} />
-                <div className="min-w-0 max-w-[220px]">
-                  <p className="font-heading text-xl font-bold m-0">Grade {gradeInfo.grade}</p>
-                  <p className="text-sm text-white/80 mt-1 mb-2 leading-snug">{nsScoreMessage(score)}</p>
-                  <span className="inline-block text-[11px] font-semibold bg-white/15 rounded-full px-2.5 py-1">{risk.level} risk · {wcagLabel}</span>
+            <>
+              <ScoreRing light value={score} color={scoreColor(score)} className="w-20 h-20" />
+              <div className="min-w-0 flex-1 basis-[260px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 bg-sage/10 rounded-full px-2 py-0.5 flex-shrink-0">
+                    <CheckCircle size={12} aria-hidden="true" /> Scan complete
+                  </span>
+                  <a href={scanUrl} target="_blank" rel="noreferrer" className="text-xs text-body hover:text-teal hover:underline truncate min-w-0" title={scanUrl}>
+                    {scanUrl}
+                  </a>
                 </div>
+                <p className="font-heading font-semibold text-lg text-ink m-0 mt-1 leading-tight">
+                  Grade {gradeInfo.grade} <span className="font-normal text-body text-sm">· {nsScoreMessage(score)}</span>
+                </p>
+                <p className="m-0 mt-1 inline-flex flex-wrap items-center gap-1.5 text-xs text-ink">
+                  <span className={`inline-flex items-center px-1.5 h-5 rounded font-semibold border border-solid ${risk.badgeCls}`}>{risk.level} risk</span>
+                  <ArrowRight size={12} className="text-gray-500" aria-hidden="true" />
+                  <span><span className="text-body">Start here:</span> {risk.action}</span>
+                  <span className="text-body hidden sm:inline">· {wcagLabel}</span>
+                </p>
               </div>
-
-              <div>
-                <div className="grid gap-3 grid-cols-2">
-                  <StatTile
-                    value={violCount} label="Violations" tone="text-coral-700"
-                    onClick={violations.length > 0 ? () => scrollToSection('ns-violations-section', 'violations') : undefined}
-                    aria-label={`${nsTotalElementCount(violations)} violations`}
-                  />
-                  <StatTile value={passCount} label="Passed" tone="text-sage-700" />
-                </div>
-
-                {sevTotal > 0 && (
-                  <div className="mt-4">
-                    <div className="flex h-2.5 rounded-full overflow-hidden bg-white/15" role="img"
-                      aria-label={NS_SEVERITY_ROWS.map(({ key, label }) => `${label} ${sevBreak[key] || 0}`).join(', ')}>
-                      {NS_SEVERITY_ROWS.map(({ key }) => (sevBreak[key] || 0) > 0 && (
-                        <div key={key} style={{ width: `${((sevBreak[key] || 0) / sevTotal) * 100}%`, background: SEV_COLORS[key] }} />
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2.5 text-xs text-white/90">
-                      {NS_SEVERITY_ROWS.map(({ key, label }) => (sevBreak[key] || 0) > 0 && (
-                        <span key={key} className="inline-flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full" style={{ background: SEV_COLORS[key] }} />
-                          {label} <strong className="font-semibold">{sevBreak[key]}</strong>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+              <div className="flex gap-2 flex-wrap">
+                <StatTile
+                  value={violCount} label="Violations" tone="text-coral-700"
+                  onClick={violations.length > 0 ? scrollToList : undefined}
+                  aria-label={`${nsTotalElementCount(violations)} violations. Jump to the list`}
+                />
+                <StatTile value={passCount} label="Rules passed" tone="text-sage-700" />
+                {incomplete.length > 0 && <StatTile value={incomplete.length} label="To review" tone="text-amber-800" />}
               </div>
-            </div>
+            </>
           ) : (
-            <div className="flex items-start gap-2.5 bg-white/95 text-amber-800 px-4 py-3 rounded-xl mt-6">
-              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+            <div className="flex-1 flex items-start gap-2.5 text-amber-800 bg-amber/10 px-3 py-2.5 rounded-lg">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
               <p className="text-xs leading-relaxed m-0">
-                Axe returned no data — the page may have blocked the scanner (bot protection, CSP, or login required).
+                No data came back. The page may have blocked the scanner (bot protection, a security policy, or a login wall).
               </p>
             </div>
           )}
-
-          {scanRan && (
-            <div className="mt-6 bg-white/10 rounded-xl px-4 py-3 text-sm">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-white/70 mr-2">Start here</span>
-              {risk.action}
-            </div>
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setPageScreenshotOpen(true)}
+              disabled={!hasPageScreenshot}
+              title={hasPageScreenshot ? 'See the page as it was tested' : 'No screenshot was captured for this scan'}
+              className="btn-secondary"
+            >
+              <Monitor size={14} /> View screenshot
+            </button>
+            <button type="button" onClick={() => navigate('scan-history')} className="btn-secondary">
+              <History size={14} /> History
+            </button>
+            <button type="button" onClick={onReset} className="btn-primary">
+              <RotateCcw size={14} /> Scan another
+            </button>
+          </div>
         </div>
+        {scanRan && sevBreak && NS_SEVERITY_ROWS.some(({ key }) => sevBreak[key]) && (
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-body" aria-label="Elements by severity">
+            {NS_SEVERITY_ROWS.map(({ key, label }) => (sevBreak[key] || 0) > 0 && (
+              <span key={key} className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full" style={{ background: SEV_COLORS[key] }} aria-hidden="true" />
+                {label} <strong className="font-semibold text-ink tabular-nums">{sevBreak[key]}</strong>
+              </span>
+            ))}
+          </div>
+        )}
       </section>
 
       {scanRan && (
-        <ScanComparison
-          currentScore={score}
-          currentTotal={violations.length}
-          scanUrl={scanUrl}
-          prevScan={prevScan}
-        />
-      )}
-
-      {scanRan && (
-        <ViewportComparisonPanel scanUrl={scanUrl} currentViolations={violations} />
-      )}
-
-      {/* Top Issues */}
-      {topIssues.length > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-100 p-6">
-          <p className="font-heading font-semibold text-base text-ink mb-4">Top Issues</p>
-          <div className="space-y-2">
-            {topIssues.map((issue) => (
-              <button
-                key={issue.id}
-                type="button"
-                onClick={() => scrollToViolation(issue.id)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-teal/5 transition-colors text-left"
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-3 items-start">
+          <div className="min-w-0 space-y-3">
+            {violations.length > 0 ? (
+              <section
+                id="ns-violations-section"
+                aria-label="Violations"
+                className={`card transition-[border-color,box-shadow] duration-500 ${highlightSection === 'violations' ? '!border-teal/50 ring-2 ring-teal/20' : ''}`}
               >
-                <span className="flex-1 text-sm font-medium text-ink truncate min-w-0">{issue.title}</span>
-                <span className="w-24 h-1.5 bg-gray-200 rounded-full overflow-hidden flex-shrink-0">
-                  <span className="block h-full bg-teal rounded-full" style={{ width: `${Math.round((issue.count / maxCount) * 100)}%` }} />
-                </span>
-                <span className="text-xs font-bold text-coral flex-shrink-0 min-w-[20px] text-right">{issue.count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Violations + Issue Navigator sidebar */}
-      {violations.length > 0 && (
-        <div id="ns-violations-section" className="flex gap-4 items-start">
-          <div className={`flex-1 min-w-0 bg-white rounded-2xl border p-6 transition-all duration-500 ${
-            highlightSection === 'violations'
-              ?'border-teal/40 ring-1 ring-teal/20'
-              :'border-gray-100'
-          }`}>
-
-            {/* Fix all: every auto-fixable issue on this page in one PR */}
-            <FixPageBar violations={violations} pageUrl={scanUrl} sessionId={sessionId} />
-
-            {/* Header row */}
-            <div className="flex items-start justify-between mb-4 gap-3 flex-wrap">
-              <p className="font-heading font-semibold text-base text-ink">
-                Violations{' '}
-                <span className="text-sm font-normal text-body">
-                  ({finalViolations.length}{hasActiveFilter ? ` of ${violations.length}` : ''})
-                </span>
-              </p>
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-400 pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Search violations…"
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    className="pl-7 pr-3 py-1 text-xs rounded-lg border border-gray-200 bg-white text-ink placeholder-gray-400 focus:outline-none focus:border-teal w-36 transition-colors"
-                  />
-                </div>
-                {['all', 'A', 'AA', 'BP'].map(lvl => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setWcagFilter(wcagFilter === lvl ? 'all' : lvl)}
-                    className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors ${
-                      wcagFilter === lvl
-                        ? 'bg-teal text-white border-teal'
-                        :'border-gray-200 text-body hover:border-teal/50'
-                    }`}
-                  >
-                    {lvl === 'all' ? 'WCAG: All' : lvl === 'BP' ? 'Best Practice' : `WCAG ${lvl}`}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Group toggle + impact pills */}
-            <div className="flex items-center gap-2 flex-wrap mb-4">
-              <div className="flex items-center bg-gray-100 rounded-lg p-0.5 border border-gray-200">
-                <button
-                  type="button"
-                  onClick={() => setGroupMode('rule')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${groupMode ==='rule'?'bg-white text-teal':'text-body hover:text-ink'}`}
-                >
-                  By Rule
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGroupMode('area')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${groupMode ==='area'?'bg-white text-teal':'text-body hover:text-ink'}`}
-                >
-                  By Area
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFilterImpact('all')}
-                className={`text-xs font-semibold px-3 py-1 rounded-full border transition-colors ${filterImpact ==='all'?'bg-ink text-white border-ink':'border-gray-200 text-body hover:border-gray-400'}`}
-              >
-                All
-              </button>
-              {NS_IMPACT_FILTER.map((imp) => {
-                const count = impactCount(imp);
-                if (count === 0) return null;
-                const activeStyle = { critical: 'bg-coral text-white border-coral', serious: 'bg-terracotta text-white border-terracotta', moderate: 'bg-amber text-white border-amber', minor: 'bg-sage text-white border-sage' }[imp];
-                const idleStyle   = { critical: 'text-coral border-coral/30 hover:border-coral', serious: 'text-terracotta border-terracotta/30 hover:border-terracotta', moderate: 'text-amber border-amber/30 hover:border-amber', minor: 'text-sage border-sage/30 hover:border-sage' }[imp];
-                return (
-                  <button key={imp} type="button" onClick={() => setFilterImpact(filterImpact === imp ? 'all' : imp)}
-                    className={`text-xs font-semibold px-3 py-1 rounded-full border transition-colors ${filterImpact === imp ? activeStyle : idleStyle}`}>
-                    {imp.charAt(0).toUpperCase() + imp.slice(1)} · {count}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Violation list */}
-            {finalViolations.length === 0 ? (
-              <div className="text-center py-8">
-                <p className="text-sm text-body">No violations match your filters.</p>
-                {hasActiveFilter && (
-                  <button type="button" onClick={() => { setFilterImpact('all'); setSearchQuery(''); setWcagFilter('all'); }}
-                    className="mt-2 text-xs text-teal hover:underline">Clear all filters</button>
-                )}
-              </div>
-            ) : groupMode === 'area' ? (
-              <div className="space-y-5">
-                {areaGroups.map(({ area, violations: aViolations }) => (
-                  <div key={area}>
-                    <div className="flex items-center gap-2 mb-2 px-1">
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-body">{area}</p>
-                      <span className="text-[10px] font-semibold text-body bg-gray-100 px-1.5 py-0.5 rounded-full">{aViolations.length}</span>
+                <div className="px-3 py-2.5 border-0 border-b border-solid border-gray-100 space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-heading font-semibold text-base text-ink m-0 mr-auto">
+                      Violations <span className="text-sm font-normal text-body">({finalViolations.length}{hasActiveFilter ? ` of ${violations.length}` : ''})</span>
+                    </h2>
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500 pointer-events-none" aria-hidden="true" />
+                      <label className="sr-only" htmlFor="ns-search">Search violations</label>
+                      <input
+                        id="ns-search"
+                        type="search"
+                        placeholder="Search violations…"
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        className="field-sm !pl-8 !w-44"
+                      />
                     </div>
-                    <div className="space-y-2">
-                      {aViolations.map((v, i) => (
-                        <div key={v.id ?? i} id={`nsvi-${v.id ?? i}`}>
-                          <ViolationRow violation={v} pageUrl={scanUrl} sessionId={sessionId} />
-                        </div>
+                    <label className="sr-only" htmlFor="ns-level">WCAG level</label>
+                    <select id="ns-level" value={wcagFilter} onChange={e => setWcagFilter(e.target.value)} className="field-sm !w-auto cursor-pointer">
+                      <option value="all">All levels</option>
+                      <option value="A">WCAG A</option>
+                      <option value="AA">WCAG AA</option>
+                      <option value="BP">Best practice</option>
+                    </select>
+                    <div role="group" aria-label="Group issues" className="inline-flex items-center gap-0.5 p-0.5 h-8 rounded-lg bg-white border border-solid border-gray-300">
+                      {[['rule', 'By rule'], ['area', 'By area']].map(([id, label]) => (
+                        <button key={id} type="button" onClick={() => setGroupMode(id)} aria-pressed={groupMode === id}
+                          className={`px-2.5 h-[26px] rounded-md text-xs font-medium transition-colors ${groupMode === id ? 'bg-teal text-white font-semibold' : 'text-ink hover:bg-gray-100'}`}>
+                          {label}
+                        </button>
                       ))}
                     </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {finalViolations.map((v, i) => (
-                  <div key={v.id ?? i} id={`nsvi-${v.id ?? i}`}>
-                    <ViolationRow violation={v} pageUrl={scanUrl} sessionId={sessionId} />
+                  <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter by severity">
+                    <button type="button" onClick={() => setFilterImpact('all')} aria-pressed={filterImpact === 'all'}
+                      className={`${SEV_CHIP} px-3 ${filterImpact === 'all' ? 'bg-ink text-white border-ink' : 'bg-white text-ink border-gray-300 hover:border-gray-400'}`}>
+                      All · {violations.length}
+                    </button>
+                    {NS_IMPACT_FILTER.map((imp) => {
+                      const count = impactCount(imp);
+                      if (count === 0) return null;
+                      const on = filterImpact === imp;
+                      return (
+                        <button key={imp} type="button" onClick={() => setFilterImpact(on ? 'all' : imp)} aria-pressed={on}
+                          className={`${SEV_CHIP} gap-1.5 ${on ? SEV_CHIP_STYLE[imp].on : SEV_CHIP_STYLE[imp].off}`}>
+                          <span className="w-1.5 h-1.5 rounded-full" style={{ background: on ? '#fff' : SEV_COLORS[imp] }} aria-hidden="true" />
+                          {imp.charAt(0).toUpperCase() + imp.slice(1)} · {count}
+                        </button>
+                      );
+                    })}
+                    {hasActiveFilter && (
+                      <button type="button" onClick={clearFilters} className="ml-1 inline-flex items-center gap-1 text-xs font-semibold text-teal hover:underline">
+                        <X size={12} /> Clear filters
+                      </button>
+                    )}
                   </div>
-                ))}
+                </div>
+
+                <div className="p-3 space-y-3">
+                  {/* Fix all: every auto-fixable issue on this page in one PR */}
+                  <FixPageBar violations={violations} pageUrl={scanUrl} sessionId={sessionId} />
+
+                  {finalViolations.length === 0 ? (
+                    <div className="text-center py-5">
+                      <p className="text-sm text-body m-0">No violations match your filters.</p>
+                      <button type="button" onClick={clearFilters} className="mt-2 text-xs font-semibold text-teal hover:underline">Clear all filters</button>
+                    </div>
+                  ) : groupMode === 'area' ? (
+                    <div className="space-y-4">
+                      {areaGroups.map(({ area, violations: aViolations }) => (
+                        <div key={area}>
+                          <div className="flex items-center gap-2 mb-1.5 px-1">
+                            <p className="text-[11px] font-bold uppercase tracking-widest text-body m-0">{area}</p>
+                            <span className="text-[11px] font-semibold text-body bg-gray-100 px-1.5 rounded-full">{aViolations.length}</span>
+                          </div>
+                          <div className="space-y-1.5">{aViolations.map(row)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : useSevGroups ? (
+                    <div className="space-y-2">
+                      {sevGroups.map(({ key, items }) => {
+                        const open = groupOpen(key);
+                        const els = items.reduce((n, v) => n + (v.nodes?.length ?? 1), 0);
+                        return (
+                          <div key={key}>
+                            <button type="button" onClick={() => toggleGroup(key)} aria-expanded={open}
+                              className="w-full flex items-center gap-2 h-10 px-2.5 rounded-lg bg-gray-50 border border-solid border-gray-200 text-left cursor-pointer hover:bg-gray-100 transition-colors">
+                              <ChevronDown size={14} aria-hidden="true" className={`text-gray-500 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
+                              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SEV_COLORS[key] }} aria-hidden="true" />
+                              <span className="font-heading font-semibold text-sm text-ink">{key.charAt(0).toUpperCase() + key.slice(1)}</span>
+                              <span className="text-xs text-body truncate">{SEV_HINT[key]}</span>
+                              <span className="ml-auto text-xs text-body tabular-nums flex-shrink-0">
+                                {items.length} {items.length === 1 ? 'rule' : 'rules'} · {els} elements
+                              </span>
+                            </button>
+                            {open && <div className="space-y-1.5 mt-1.5">{items.map(row)}</div>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">{finalViolations.map(row)}</div>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <section className="card px-6 py-8 text-center">
+                <div className="w-12 h-12 rounded-xl bg-teal/10 flex items-center justify-center mx-auto mb-3">
+                  <CheckCircle className="w-6 h-6 text-teal" aria-hidden="true" />
+                </div>
+                <p className="font-heading font-bold text-xl text-ink m-0 mb-1">Excellent accessibility</p>
+                <div className={`inline-flex items-baseline gap-1.5 rounded-full px-3 py-0.5 mb-2 ${gradeInfo.badgeCls}`}>
+                  <span className="font-heading font-bold text-lg">{score}</span>
+                  <span className="text-xs opacity-80">/ 100 · Grade {gradeInfo.grade}</span>
+                </div>
+                <p className="text-sm text-body max-w-md mx-auto m-0 leading-relaxed">
+                  No accessibility violations detected.{passes.length > 0 ? ` ${passes.length} rules passed.` : ''}{' '}
+                  Automated tools catch roughly a third of WCAG issues, so a manual check with a keyboard and screen reader is still worth doing.
+                </p>
+              </section>
+            )}
+
+            {/* Needs manual review — axe's "incomplete" results: not a confirmed
+                violation, but axe couldn't automatically tell pass from fail
+                (e.g. a contrast check it can't resolve), so a human needs to look. */}
+            {incomplete.length > 0 && (
+              <div id="ns-incomplete-section">
+                <HelperCard icon={AlertTriangle} title={`Needs manual review (${incomplete.length})`} hint="Couldn't confirm pass or fail" collapsible defaultOpen={false}>
+                  <p className="text-xs text-body m-0">Axe couldn&apos;t automatically confirm these pass or fail — a quick manual check is needed.</p>
+                  <IncompleteList incomplete={incomplete} />
+                </HelperCard>
               </div>
             )}
           </div>
 
-          {/* Sticky issue navigator — lg screens only */}
-          <div className="hidden lg:block w-48 flex-shrink-0 sticky top-4 self-start">
-            <IssueNavigator
-              sevBreak={sevBreak}
-              totalViolations={violations.length}
-              onNavigate={handleNavigate}
-            />
+          <div role="group" aria-label="Report helpers" className="space-y-3 lg:sticky lg:top-3 min-w-0">
+            {topIssues.length > 0 && (
+              <HelperCard icon={Flame} title="Fix these first" hint="by elements">
+                <ul className="m-0 p-0 list-none space-y-0.5">
+                  {topIssues.map(issue => (
+                    <li key={issue.id}>
+                      <button type="button" onClick={() => scrollToViolation(issue.id)} title={issue.title}
+                        className="w-full flex items-center gap-2 px-1.5 h-8 rounded-md text-left cursor-pointer hover:bg-teal/5 transition-colors">
+                        <span className="flex-1 min-w-0 text-xs font-medium text-ink truncate">{issue.title}</span>
+                        <span className="w-10 h-1 bg-gray-100 rounded-full overflow-hidden flex-shrink-0">
+                          <span className="block h-full bg-teal rounded-full" style={{ width: `${Math.round((issue.count / maxCount) * 100)}%` }} />
+                        </span>
+                        <span className="text-xs font-bold text-coral-700 tabular-nums w-5 text-right flex-shrink-0">{issue.count}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </HelperCard>
+            )}
+            <HelperCard icon={History} title="Since last scan">
+              <ScanComparison currentScore={score} currentTotal={violations.length} scanUrl={scanUrl} prevScan={prevScan} />
+            </HelperCard>
+            <HelperCard icon={Monitor} title="Other screen sizes" hint="Beta" collapsible defaultOpen={false}>
+              <ViewportComparisonPanel scanUrl={scanUrl} currentViolations={violations} />
+            </HelperCard>
           </div>
         </div>
       )}
 
-      {/* Run Assistive Test CTA */}
-      {scanRan && scanUrl && (
-        <div className="space-y-3">
-          <div className="bg-white rounded-2xl border border-gray-100 p-5 flex items-center justify-between gap-4">
-            <div>
-              <p className="font-heading font-semibold text-sm text-ink mb-0.5">Deepen your audit</p>
-              <p className="text-xs text-body">Check keyboard navigation, color contrast, and more with Assistive Testing.</p>
-            </div>
-            <AssistiveTestDropdown scanUrl={scanUrl} sessionId={sessionId} />
-          </div>
-          <AssistiveResultsPanel sessionId={sessionId} />
-        </div>
-      )}
-
-      {/* Needs manual review — axe's "incomplete" results: not a confirmed
-          violation, but axe couldn't automatically tell pass from fail (e.g.
-          a contrast check it can't resolve), so a human needs to look.
-          Previously captured by the backend but never shown here at all. */}
-      {incomplete.length > 0 && (
-        <div id="ns-incomplete-section" className={`bg-white rounded-2xl border p-5 transition-colors ${highlightSection === 'incomplete' ? 'border-amber ring-2 ring-amber/30' : 'border-gray-100'}`}>
-          <button type="button" onClick={() => setShowIncomplete((p) => !p)} aria-expanded={showIncomplete}
-            className="w-full flex items-center gap-1.5 text-left bg-transparent border-none p-0 cursor-pointer font-[inherit]">
-            <span className="flex-shrink-0 text-body">{showIncomplete ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</span>
-            <span className="font-heading font-semibold text-base text-ink">Needs manual review ({incomplete.length})</span>
-          </button>
-          <p className="text-xs text-body mt-1.5 ml-5.5">Axe couldn't automatically confirm these pass or fail — a quick manual check is needed.</p>
-          {showIncomplete && <IncompleteList incomplete={incomplete} />}
-        </div>
-      )}
-
-      {/* All clear */}
-      {violations.length === 0 && scanRan && (
-        <div className="bg-white rounded-2xl border border-gray-100 p-10 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-teal/10 flex items-center justify-center mx-auto mb-5">
-            <CheckCircle className="w-8 h-8 text-teal" />
-          </div>
-          <p className="font-heading font-bold text-2xl text-ink mb-3">Excellent accessibility</p>
-          <div className={`inline-flex items-baseline gap-1.5 rounded-full px-5 py-2 mb-5 ${gradeInfo.badgeCls}`}>
-            <span className="font-heading font-bold text-3xl">{score}</span>
-            <span className="text-sm opacity-70">/ 100 · Grade {gradeInfo.grade}</span>
-          </div>
-          <p className="text-sm text-body max-w-sm mx-auto leading-relaxed mb-6">
-            No accessibility violations detected.{passes.length > 0 ? ` ${passes.length} rules passed.` : ''}{' '}
-            Automated tools catch ~35% of WCAG issues — manual testing is still recommended.
-          </p>
-          <div className="inline-flex items-center gap-2 bg-teal/5 border border-teal/15 rounded-xl px-4 py-2.5 text-sm text-teal font-medium">
-            Continue monitoring accessibility as your site evolves
-          </div>
-        </div>
-      )}
-
-      </div>{/* end main content wrapper */}
+      {scanRan && scanUrl && <AssistiveResultsPanel sessionId={sessionId} />}
 
       {pageScreenshotOpen && hasPageScreenshot && (
         <ScreenshotModal

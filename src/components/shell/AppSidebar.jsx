@@ -1,37 +1,34 @@
 import {
   LayoutDashboard, Settings, X,
-  ScanLine, History, CalendarClock, BellRing, ClipboardList, LogOut, BookOpen, Plug, GitBranch, GitPullRequest,
+  ScanLine, History, CalendarClock, BellRing, ClipboardList, BookOpen, Plug, GitBranch, GitPullRequest,
   Network,
 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import BrandLogo from '../ui/BrandLogo';
+import { FEATURES } from '../../config/appConfig';
 
-const NAV_SECTIONS = [
-  {
-    label: null,
-    items: [
-      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    ],
-  },
+export const NAV_SECTIONS = [
+  { label: null, items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
   {
     label: 'Audits',
     items: [
-      { id: 'new-scan',      label: 'Run Audit',     icon: ScanLine  },
-      { id: 'scan-history',  label: 'Scan History',  icon: History   },
-      { id: 'client-health', label: 'Client Health', icon: Network   },
+      { id: 'new-scan',      label: 'Run Audit',     icon: ScanLine },
+      { id: 'scan-history',  label: 'Audit History', icon: History  },
+      { id: 'client-health', label: 'Client Health', icon: Network  },
     ],
   },
   {
     label: 'Monitoring',
     items: [
       { id: 'crawl-schedules', label: 'Schedules',     icon: CalendarClock },
-      { id: 'alerts',          label: 'Notifications', icon: BellRing      },
+      ...(FEATURES.notificationsPage ? [{ id: 'alerts', label: 'Notifications', icon: BellRing }] : []),
     ],
   },
   {
     label: 'Integrations',
     items: [
-      { id: 'integrations', label: 'Channels & Apps', icon: Plug },
+      { id: 'integrations', label: 'Channels & Apps', icon: Plug      },
       { id: 'repo-links',   label: 'Connected Repos', icon: GitBranch },
     ],
   },
@@ -43,129 +40,72 @@ const NAV_SECTIONS = [
       { id: 'wcag-reference', label: 'WCAG Reference',    icon: BookOpen       },
     ],
   },
-  {
-    label: null,
-    items: [
-      { id: 'settings', label: 'Settings', icon: Settings },
-    ],
-  },
+  { label: null, items: [{ id: 'settings', label: 'Settings', icon: Settings }] },
 ];
 
 function isNavActive(navId, activePage) {
-  if (navId === activePage) return true;
-  if (navId === 'new-scan' && activePage === 'crawl-results') return true;
-  if (navId === 'scan-history' && activePage === 'executive-summary') return true;
-  // backward compat: /keyboard-test route still highlights the Assistive Testing item
-  if (navId === 'assistive-test' && activePage === 'keyboard-test') return true;
-  return false;
+  return navId === activePage
+    || (navId === 'new-scan' && activePage === 'crawl-results')
+    || (navId === 'scan-history' && activePage === 'executive-summary')
+    || (navId === 'assistive-test' && (activePage === 'keyboard-test' || activePage === 'assistive-results'));
 }
 
 export default function AppSidebar() {
-  const { activePage, navigate, sidebarOpen, setSidebarOpen, user, logout } = useApp();
+  const { activePage, navigate, sidebarOpen, setSidebarOpen } = useApp();
+  const closeRef = useRef(null);
 
-  function handleLogout() {
-    logout();
-    navigate('landing');
-  }
-
-  const initials = user
-    ? `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase()
-    : '?';
-  const displayName = user ? `${user.firstName} ${user.lastName}` : '';
-  const email = user?.email ?? '';
+  // On mobile the sidebar opens after the header in Tab order; move focus into it.
+  // (Close is lg:hidden, so on desktop this focus() is a no-op.)
+  useEffect(() => { if (sidebarOpen) closeRef.current?.focus(); }, [sidebarOpen]);
 
   return (
     <>
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-20 bg-black/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+      {sidebarOpen && <div className="fixed inset-0 z-20 bg-ink/40 lg:hidden" onClick={() => setSidebarOpen(false)} />}
 
-      <aside className={[
-        'fixed inset-y-0 left-0 z-30 w-64 bg-white flex flex-col h-full',
-        'border-r border-gray-100',
-        'lg:relative lg:translate-x-0 lg:flex transition-transform duration-200',
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full',
+      <aside aria-label="Sidebar" className={[
+        'fixed inset-y-0 left-0 z-30 w-[216px] bg-white flex flex-col h-full border-r border-gray-200/80',
+        'lg:relative lg:translate-x-0 lg:flex lg:visible transition-[transform,visibility] duration-300 ease-out',
+        // invisible when closed: off-screen links must also leave the Tab order and the screen reader.
+        sidebarOpen ? 'translate-x-0 shadow-pop lg:shadow-none' : '-translate-x-full invisible',
       ].join(' ')}>
-
-        {/* ── LOGO ── */}
-        <div className="px-4 py-4 flex items-center justify-between flex-shrink-0">
-          <button
-            onClick={() => navigate('dashboard')}
-            className="hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal rounded-xl"
-            aria-label="Go to dashboard"
-          >
+        <div className="h-12 px-3 flex items-center justify-between flex-shrink-0 border-b border-gray-100">
+          <button onClick={() => navigate('dashboard')} aria-label="Go to dashboard"
+            className="hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal rounded-lg">
             <BrandLogo variant="sidebar" />
           </button>
-
-          <button
-            className="lg:hidden p-1.5 rounded-lg text-body hover:bg-gray-100 transition-colors"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close sidebar"
-          >
-            <X size={16} />
+          <button ref={closeRef} className="lg:hidden p-1 rounded-md text-body hover:bg-gray-100 transition-colors"
+            onClick={() => setSidebarOpen(false)} aria-label="Close sidebar">
+            <X size={15} />
           </button>
         </div>
 
-        {/* ── NAV ── */}
-        <nav aria-label="Primary" className="flex-1 px-3 space-y-1 overflow-y-auto">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.label || section.items[0].id} className="mb-1">
+        <nav aria-label="Primary" className="flex-1 px-2 py-2 overflow-y-auto">
+          {NAV_SECTIONS.map(section => (
+            <div key={section.label || section.items[0].id} className="mb-0.5">
               {section.label && (
-                <p className="px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-body">
-                  {section.label}
-                </p>
+                <p className="px-2.5 pt-2.5 pb-1 m-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-iris-600">{section.label}</p>
               )}
               {section.items.map(({ id, label, icon: Icon }) => {
                 const active = isNavActive(id, activePage);
                 return (
-                  <button
-                    key={id}
-                    onClick={() => { navigate(id); setSidebarOpen(false); }}
+                  <button key={id} onClick={() => { navigate(id); setSidebarOpen(false); }}
                     aria-current={active ? 'page' : undefined}
                     className={[
-                      'w-full flex items-center gap-3 px-4 py-3 rounded-xl text-[13.5px] border-0 transition-all duration-150',
-                      active
-                        ? 'bg-teal text-white font-semibold'
-                        :'text-gray-500 font-medium hover:bg-gray-100 hover:text-ink',
-                    ].join(' ')}
-                  >
-                    <Icon
-                      size={17}
-                      className={active ?'text-white flex-shrink-0':'text-gray-400 flex-shrink-0'}
-                      strokeWidth={active ? 2 : 1.75}
-                    />
-                    <span>{label}</span>
+                      'group w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-[12px] border-0 transition-[background-color,color] duration-150',
+                      active ? 'bg-teal/10 text-teal-800 font-semibold' : 'text-body font-medium hover:bg-gray-100 hover:text-ink',
+                    ].join(' ')}>
+                    <Icon size={15} strokeWidth={active ? 2.1 : 1.8} className={[
+                      'flex-shrink-0 transition-transform duration-200 ease-out group-hover:scale-110',
+                      active ? 'text-teal' : 'text-gray-500 group-hover:text-ink',
+                    ].join(' ')} />
+                    <span className="truncate">{label}</span>
+                    {active && <span className="ml-auto w-1 h-1 rounded-full bg-teal" aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
           ))}
         </nav>
-
-        {/* ── FOOTER ── */}
-        <div className="px-4 py-4 border-t border-gray-100 flex-shrink-0">
-          <div className="flex items-center gap-3 px-2">
-            <div className="w-8 h-8 rounded-full bg-teal flex items-center justify-center flex-shrink-0">
-              <span className="text-white text-xs font-bold">{initials}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-ink leading-tight truncate">{displayName}</p>
-              <p className="text-[11px] text-body leading-tight truncate">{email}</p>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-coral hover:bg-coral/10 transition-colors flex-shrink-0"
-              aria-label="Sign out"
-              title="Sign out"
-            >
-              <LogOut size={15} />
-            </button>
-          </div>
-        </div>
-
       </aside>
     </>
   );

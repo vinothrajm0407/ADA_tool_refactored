@@ -1,14 +1,15 @@
 import { apiFetch } from '../utils/api';
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect } from 'react';
 import {
-  CalendarClock, Plus, Trash2, Play, RefreshCw, Square,
-  Pencil, ChevronDown, Search, AlertTriangle, Radio, X,
-  ExternalLink, Clock, History, CheckCircle2,
+  Plus, Trash2, Play, RefreshCw, Square,
+  Pencil, ChevronDown, Search, X,
+  Clock, CheckCircle2, MoreHorizontal,
 } from 'lucide-react';
 import GlowInput from '../components/ui/GlowInput';
 import PageHeader from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useApp } from '../context/AppContext';
+import { dayScheduleToCron, cronToDaySchedule } from '../utils/scheduleDays';
 
 const FREQ_LABELS = { hourly: 'Hourly', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
 const FREQ_OPTIONS = ['hourly', 'daily', 'weekly', 'monthly'];
@@ -46,6 +47,7 @@ function utcTimeToLocal(hhmm) {
 }
 
 const DOW_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DEFAULT_DAY_TIME = '09:00';
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // Best-effort English summary of a 5-field cron expression — covers the common
@@ -106,34 +108,9 @@ function formatDate(iso) {
   } catch { return iso; }
 }
 
-function FrequencyBadge({ freq }) {
-  const cls = {
-    hourly:  'bg-terracotta/10 text-terracotta',
-    daily:   'bg-teal/10 text-teal',
-    weekly:'bg-blue-50 text-blue-600',
-    monthly: 'bg-amber/10 text-amber',
-  }[freq] ||'bg-gray-100 text-body';
-  return (
-    <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${cls}`}>
-      {FREQ_LABELS[freq] || freq}
-    </span>
-  );
-}
-
-function ScheduleStatusBadge({ status }) {
-  if (status === 'running') {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal">
-        <Radio size={11} className="animate-pulse" /> Running
-      </span>
-    );
-  }
-  return (
-    <span className={`text-xs font-semibold ${status ==='active'?'text-sage':'text-body'}`}>
-      {status === 'active' ? 'Active' : 'Paused'}
-    </span>
-  );
-}
+// Shared form classes (AccessZen): compact 36px fields with a fixed-height label row.
+const FIELD = 'input-base h-9 text-sm border-gray-300';
+const LABEL = 'block h-4 leading-4 text-xs font-semibold text-ink mb-1';
 
 function RunHistoryRow({ scheduleId }) {
   const { navigate, setCrawlId } = useApp();
@@ -157,19 +134,19 @@ function RunHistoryRow({ scheduleId }) {
   }, [scheduleId]);
 
   return (
-    <div className="border-t border-solid border-gray-100 bg-ivory/60 px-5 py-4">
-      {runs === null && !error && <p className="text-xs text-body m-0">Loading run history…</p>}
-      {error && <p className="text-xs text-coral-700 m-0">{error}</p>}
-      {runs && runs.length === 0 && <p className="text-xs text-body m-0">No runs yet. Use &ldquo;Run now&rdquo; to start one.</p>}
+    <div className="border-0 border-t border-solid border-gray-100 bg-ivory/60 px-4 py-3 rounded-b-xl">
+      {runs === null && !error && <p className="text-xs text-body m-0 pl-10">Loading run history…</p>}
+      {error && <p className="text-xs text-coral-700 m-0 pl-10">{error}</p>}
+      {runs && runs.length === 0 && <p className="text-xs text-body m-0 pl-10">No runs yet. Use &ldquo;Run now&rdquo; to start one.</p>}
       {runs && runs.length > 0 && (
         <>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-body mt-0 mb-2">Recent runs</p>
-          <ul className="space-y-1 list-none p-0 m-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-body mt-0 mb-1.5 pl-10">Recent runs</p>
+          <ul className="space-y-1 list-none p-0 m-0 pl-10">
             {runs.map((run) => (
               <li key={run.crawl_id}>
                 <button
                   type="button"
-                  className="w-full flex items-center justify-between gap-3 text-sm text-left rounded-lg px-3 py-2 bg-white border border-solid border-gray-100 hover:border-teal/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
+                  className="w-full flex items-center justify-between gap-3 text-xs text-left rounded-lg px-3 py-1.5 bg-white border border-solid border-gray-100 hover:border-teal/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
                   onClick={() => { setCrawlId(run.crawl_id); navigate('crawl-results'); }}
                 >
                   <span className="text-ink">{formatDate(run.created_at)}</span>
@@ -197,9 +174,11 @@ function Switch({ checked, onChange, disabled, label }) {
       title={label}
       onClick={onChange}
       disabled={disabled}
-      className={`relative w-10 h-6 rounded-full border-0 p-0 transition-colors flex-shrink-0 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-2 ${checked ? 'bg-teal' : 'bg-gray-300'}`}
+      className="relative w-[34px] h-6 inline-flex items-center justify-center rounded-full border-0 bg-transparent p-0 flex-shrink-0 cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-2"
     >
-      <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : ''}`} />
+      <span className={`relative block w-[30px] h-[18px] rounded-full transition-colors ${checked ? 'bg-teal' : 'bg-gray-400'}`}>
+        <span className={`absolute top-[3px] left-[3px] w-3 h-3 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-3' : ''}`} />
+      </span>
     </button>
   );
 }
@@ -208,6 +187,12 @@ const ICON_BTN = 'inline-flex items-center justify-center w-9 h-9 rounded-lg tex
 
 // "Weekly at 09:00" / "Runs daily at 09:00 UTC" — the schedule in plain words.
 function describeSchedule(item) {
+  const onDay = item.schedule_type === 'cron' && cronToDaySchedule(item.cron_expression);
+  if (onDay) {
+    return onDay.freq === 'weekly'
+      ? `Weekly on ${DOW_NAMES[onDay.day]} at ${onDay.time}`
+      : `Monthly on day ${onDay.day} at ${onDay.time}`;
+  }
   if (item.schedule_type === 'cron') return cronToEnglish(item.cron_expression);
   const freq = FREQ_LABELS[item.frequency] || item.frequency;
   const t = item.time_of_day ? utcTimeToLocal(item.time_of_day) : null;
@@ -237,6 +222,8 @@ export default function CrawlSchedulesPage() {
   const [newName, setNewName] = useState('');
   const [newFreq, setNewFreq] = useState('weekly');
   const [newTime, setNewTime] = useState('');
+  const [newDow, setNewDow] = useState(() => new Date().getDay());
+  const [newDom, setNewDom] = useState(() => Math.min(new Date().getDate(), 28));
   const [newScheduleType, setNewScheduleType] = useState('simple');
   const [cronMin, setCronMin] = useState('*');
   const [cronHour, setCronHour] = useState('*');
@@ -254,8 +241,18 @@ export default function CrawlSchedulesPage() {
   const [stoppingId, setStoppingId] = useState(null);
   const [actionError, setActionError] = useState('');
   const [expandedId, setExpandedId] = useState(null);
+  const [menuId, setMenuId] = useState(null);
 
   useEffect(() => { loadSchedules(); }, []);
+  // Close the row "more actions" menu on outside click or Escape.
+  useEffect(() => {
+    if (menuId === null) return;
+    const onDown = (e) => { if (!e.target.closest('[data-menu-root]')) setMenuId(null); };
+    const onKey = (e) => { if (e.key === 'Escape') setMenuId(null); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [menuId]);
   useEffect(() => {
     const id = setInterval(() => setNowTick(Date.now()), 60000);
     return () => clearInterval(id);
@@ -286,6 +283,8 @@ export default function CrawlSchedulesPage() {
     setNewName('');
     setNewFreq('weekly');
     setNewTime('');
+    setNewDow(new Date().getDay());
+    setNewDom(Math.min(new Date().getDate(), 28));
     setNewScheduleType('simple');
     setCronMin('*'); setCronHour('*'); setCronDom('*'); setCronMonth('*'); setCronDow('*');
     setCreateError('');
@@ -302,7 +301,13 @@ export default function CrawlSchedulesPage() {
     setNewName(item.name || '');
     setNewFreq(item.frequency === 'cron' ? 'weekly' : item.frequency);
     setNewTime(item.time_of_day ? utcTimeToLocal(item.time_of_day) : '');
-    if (item.schedule_type === 'cron' && item.cron_expression) {
+    const onDay = item.schedule_type === 'cron' && cronToDaySchedule(item.cron_expression);
+    if (onDay) {
+      setNewScheduleType('simple');
+      setNewFreq(onDay.freq);
+      setNewTime(onDay.time);
+      if (onDay.freq === 'weekly') setNewDow(onDay.day); else setNewDom(onDay.day);
+    } else if (item.schedule_type === 'cron' && item.cron_expression) {
       setNewScheduleType('cron');
       const [min, hour, dom, month, dow] = item.cron_expression.trim().split(/\s+/);
       setCronMin(min || '*'); setCronHour(hour || '*'); setCronDom(dom || '*');
@@ -323,8 +328,11 @@ export default function CrawlSchedulesPage() {
     setCreateError('');
     const timeOfDayUtc = localTimeToUtc(newTime);
     const cronExpression = `${cronMin} ${cronHour} ${cronDom} ${cronMonth} ${cronDow}`;
+    const onDay = newScheduleType === 'simple' && (newFreq === 'weekly' || newFreq === 'monthly');
     const body = newScheduleType === 'cron'
       ? { name: newName.trim(), scheduleType: 'cron', cronExpression }
+      : onDay
+      ? { name: newName.trim(), scheduleType: 'cron', cronExpression: dayScheduleToCron(newFreq, newFreq === 'weekly' ? newDow : newDom, newTime || DEFAULT_DAY_TIME) }
       : { name: newName.trim(), scheduleType: 'simple', frequency: newFreq, timeOfDay: timeOfDayUtc };
     try {
       if (editingId) {
@@ -434,61 +442,71 @@ export default function CrawlSchedulesPage() {
   };
 
   return (
-    <main className="flex-1 overflow-auto bg-ivory p-6 min-h-0" role="main">
-      <div className="max-w-[1040px] mx-auto space-y-6">
+    <div className="min-h-full bg-ivory px-5 py-5">
+      <div className="max-w-[1600px] mx-auto space-y-4 page-enter">
 
-        <PageHeader
-          title="Crawl schedules"
-          description="Check your sites for accessibility problems automatically, on a schedule you choose."
-          actions={
-            <button
-              onClick={() => (showForm ? resetForm() : openCreateForm())}
-              className="btn-primary flex items-center gap-2 shrink-0"
-            >
-              {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              {showForm ? 'Cancel' : 'New schedule'}
-            </button>
-          }
-        />
+        <div>
+          <PageHeader
+            title="Crawl schedules"
+            description="Check your sites for accessibility problems automatically, on a schedule you choose."
+            actions={
+              <button
+                onClick={() => (showForm ? resetForm() : openCreateForm())}
+                className="btn-primary flex items-center gap-2 shrink-0"
+              >
+                {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                {showForm ? 'Cancel' : 'New schedule'}
+              </button>
+            }
+          />
 
-        {/* KPIs */}
-        {!loading && available && items.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {[
-              { title: 'Active schedules', hint: 'Running automatically', value: activeCount, icon: CalendarClock, tone: 'bg-teal/10 text-teal' },
-              { title: 'Running now', hint: 'Crawls in progress', value: runningCount, icon: Radio, tone: 'bg-brand-blue/10 text-brand-blue-700' },
-              { title: 'Needs attention', hint: 'Last run failed', value: attentionCount, icon: AlertTriangle, tone: attentionCount > 0 ? 'bg-coral/10 text-coral-700' : 'bg-sage/10 text-sage-700' },
-            ].map(({ title, hint, value, icon: Icon, tone }) => (
-              <div key={title} className="card p-5 flex items-center gap-4">
-                <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${tone}`}>
-                  <Icon className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="font-heading text-2xl font-bold text-ink leading-none m-0 tabular-nums">{value}</p>
-                  <p className="text-sm font-medium text-ink mt-1.5 mb-0">{title}</p>
-                  <p className="text-xs text-body mt-0.5 mb-0">{hint}</p>
-                </div>
+          {/* Search / filter + summary */}
+          {!loading && available && items.length > 0 && (
+            <div className="mt-3 flex items-center gap-x-3 gap-y-2 flex-wrap">
+              <div className="flex-1 min-w-[200px] max-w-xs">
+                <GlowInput icon={Search} type="text" placeholder="Search by name or URL…" aria-label="Search schedules" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
-            ))}
-          </div>
-        )}
+              <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Filter by status">
+                {STATUS_FILTERS.map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setStatusFilter(f)}
+                    aria-pressed={statusFilter === f}
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize border border-solid cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 ${
+                      statusFilter === f ? 'bg-teal text-white border-teal' : 'bg-white border-gray-200 text-body hover:text-ink'
+                    }`}
+                  >
+                    {f} · {filterCounts[f]}
+                  </button>
+                ))}
+              </div>
+              <p className="m-0 ml-auto text-xs text-body tabular-nums">
+                <span className="font-semibold text-ink">{activeCount}</span> active
+                {' · '}<span className="font-semibold text-ink">{runningCount}</span> running
+                {' · '}<span className={`font-semibold ${attentionCount > 0 ? 'text-coral-700' : 'text-ink'}`}>{attentionCount}</span> needs attention
+              </p>
+            </div>
+          )}
+        </div>
 
         {/* Create / edit form */}
         {showForm && (
-          <form onSubmit={handleSubmit} className="card p-6 space-y-5 !border-teal/30">
+          <form onSubmit={handleSubmit} className="card p-4 space-y-4 !border-teal/30 page-enter">
             <div>
               <h2 className="font-heading font-semibold text-base text-ink m-0">
                 {editingId ? 'Edit schedule' : 'New schedule'}
               </h2>
-              <p className="text-xs text-body mt-1 mb-0">
+              <p className="text-xs text-body mt-0.5 mb-0">
                 {editingId ? 'Change when this site is checked.' : 'Pick a site and how often it should be checked.'}
               </p>
             </div>
-            <div className="flex gap-4 flex-wrap">
-              <div className="flex-1 min-w-[220px]">
-                <label className="block text-xs font-semibold text-ink mb-1.5">Website to crawl</label>
-                <GlowInput
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="sched-url" className={LABEL}>Website to crawl</label>
+                <input
+                  id="sched-url"
                   type="url"
+                  className={FIELD}
                   placeholder="https://example.com"
                   value={newUrl}
                   onChange={(e) => setNewUrl(e.target.value)}
@@ -496,13 +514,15 @@ export default function CrawlSchedulesPage() {
                   required
                 />
               </div>
-              <div className="flex-1 min-w-[180px]">
-                <label className="block text-xs font-semibold text-ink mb-1.5">
+              <div>
+                <label htmlFor="sched-name" className={LABEL}>
                   Name <span className="font-normal text-body">(optional)</span>
                 </label>
-                <GlowInput
+                <input
+                  id="sched-name"
                   type="text"
-                  placeholder="e.g. Marketing site — weekly"
+                  className={FIELD}
+                  placeholder="e.g. Marketing site"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   maxLength={120}
@@ -511,17 +531,17 @@ export default function CrawlSchedulesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-ink mb-1.5">How often?</label>
-              <div role="tablist" aria-label="Schedule type" className="inline-flex rounded-lg border border-solid border-gray-200 bg-gray-50 p-1 gap-1 mb-3">
-                {[['simple', 'Simple'], ['cron', 'Advanced (cron)']].map(([val, label]) => (
+              <span className={LABEL}>How often?</span>
+              <div role="tablist" aria-label="Schedule type" className="inline-flex h-9 items-center rounded-lg border border-solid border-gray-300 bg-gray-100 p-0.5 gap-0.5 mb-3">
+                {[['simple', 'Simple'], ['cron', 'Custom (cron)']].map(([val, label]) => (
                   <button
                     key={val}
                     type="button"
                     role="tab"
                     aria-selected={newScheduleType === val}
                     onClick={() => setNewScheduleType(val)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-semibold border-0 cursor-pointer transition-colors ${
-                      newScheduleType === val ? 'bg-white text-teal shadow-sm' : 'bg-transparent text-body hover:text-ink'
+                    className={`h-8 px-3 rounded-md text-xs border-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 ${
+                      newScheduleType === val ? 'bg-white text-teal font-semibold shadow-sm' : 'bg-transparent text-ink font-medium hover:bg-white'
                     }`}
                   >
                     {label}
@@ -531,121 +551,121 @@ export default function CrawlSchedulesPage() {
 
               {newScheduleType === 'simple' ? (
                 <div className="flex gap-4 flex-wrap items-end">
-                  <div className="flex gap-2 flex-wrap">
+                  <div role="group" aria-label="Frequency" className="inline-flex h-9 items-center rounded-lg border border-solid border-gray-300 bg-gray-100 p-0.5 gap-0.5">
                     {FREQ_OPTIONS.map((f) => (
                       <button
                         key={f}
                         type="button"
                         onClick={() => setNewFreq(f)}
                         aria-pressed={newFreq === f}
-                        className={`px-4 py-2 rounded-lg text-sm font-semibold border border-solid cursor-pointer transition-colors ${
-                          newFreq === f ? 'bg-teal text-white border-teal' : 'bg-white text-body border-gray-200 hover:border-teal/50'
+                        className={`h-8 px-3 rounded-md text-xs border-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 ${
+                          newFreq === f ? 'bg-teal text-white font-semibold shadow-sm' : 'bg-transparent text-ink font-medium hover:bg-white'
                         }`}
                       >
                         {FREQ_LABELS[f]}
                       </button>
                     ))}
                   </div>
+                  {newFreq === 'weekly' && (
+                    <div>
+                      <label htmlFor="sched-dow" className={LABEL}>Day of week</label>
+                      <select id="sched-dow" className={`${FIELD} w-36`} value={newDow} onChange={(e) => setNewDow(Number(e.target.value))}>
+                        {DOW_NAMES.map((name, i) => <option key={name} value={i}>{name}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  {newFreq === 'monthly' && (
+                    <div>
+                      <label htmlFor="sched-dom" className={LABEL}>Day of month</label>
+                      <select id="sched-dom" className={`${FIELD} w-28`} value={newDom} onChange={(e) => setNewDom(Number(e.target.value))}>
+                        {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1.5">
-                      {newFreq === 'hourly' ? 'At minute' : 'Time of day'} <span className="font-normal text-body">(optional)</span>
+                    <label htmlFor="sched-time" className={LABEL}>
+                      {newFreq === 'hourly' ? 'At minute' : 'Time of day'}{' '}
+                      <span className="font-normal text-body">
+                        {newFreq === 'weekly' || newFreq === 'monthly' ? `(local, default ${DEFAULT_DAY_TIME})` : '(local, optional)'}
+                      </span>
                     </label>
-                    <input type="time" className="input-base h-10 text-sm" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
+                    <input id="sched-time" type="time" className={`${FIELD} w-32`} value={newTime} onChange={(e) => setNewTime(e.target.value)} />
                   </div>
                 </div>
               ) : (
-                <div className="flex gap-3 flex-wrap items-end">
-                  {[
-                    ['Minute', cronMin, setCronMin],
-                    ['Hour (UTC)', cronHour, setCronHour],
-                    ['Day', cronDom, setCronDom],
-                    ['Month', cronMonth, setCronMonth],
-                    ['Weekday', cronDow, setCronDow],
-                  ].map(([label, val, setVal]) => (
-                    <div key={label} className="w-20">
-                      <label className="block text-xs font-semibold text-ink mb-1.5">{label}</label>
-                      <input
-                        type="text"
-                        className="input-base h-10 text-sm text-center font-mono"
-                        value={val}
-                        onChange={(e) => setVal(e.target.value.trim() || '*')}
-                      />
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <div className="flex gap-3 flex-wrap items-end">
+                    {[
+                      ['Minute', cronMin, setCronMin],
+                      ['Hour (UTC)', cronHour, setCronHour],
+                      ['Day', cronDom, setCronDom],
+                      ['Month', cronMonth, setCronMonth],
+                      ['Weekday', cronDow, setCronDow],
+                    ].map(([label, val, setVal]) => (
+                      <div key={label} className="w-20">
+                        <label htmlFor={`cron-${label}`} className={LABEL}>{label}</label>
+                        <input
+                          id={`cron-${label}`}
+                          type="text"
+                          className={`${FIELD} text-center font-mono`}
+                          value={val}
+                          onChange={(e) => setVal(e.target.value.trim() || '*')}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-xs text-body mt-1.5 mb-0">Use * for &ldquo;every&rdquo; and */N for &ldquo;every N&rdquo;. Example: 0 9 * * 1 is Mondays at 09:00 UTC.</p>
+                </>
               )}
-
-              <p className="mt-3 mb-0 inline-flex items-center gap-2 text-sm text-teal-800 bg-teal/10 rounded-lg px-3 py-2">
-                <Clock size={14} className="flex-shrink-0" />
-                {newScheduleType === 'cron'
-                  ? `${cronToEnglish(`${cronMin} ${cronHour} ${cronDom} ${cronMonth} ${cronDow}`)} (times are UTC)`
-                  : describeSchedule({ schedule_type: 'simple', frequency: newFreq, time_of_day: newTime ? localTimeToUtc(newTime) : null })}
-              </p>
             </div>
 
+            <p className="m-0 flex items-center gap-2 text-sm text-ink" aria-live="polite">
+              <Clock size={14} className="flex-shrink-0 text-teal" />
+              {newScheduleType === 'cron'
+                ? `${cronToEnglish(`${cronMin} ${cronHour} ${cronDom} ${cronMonth} ${cronDow}`)} (times are UTC)`
+                : newFreq === 'weekly'
+                ? `Weekly on ${DOW_NAMES[newDow]} at ${newTime || DEFAULT_DAY_TIME}`
+                : newFreq === 'monthly'
+                ? `Monthly on day ${newDom} at ${newTime || DEFAULT_DAY_TIME}`
+                : describeSchedule({ schedule_type: 'simple', frequency: newFreq, time_of_day: newTime ? localTimeToUtc(newTime) : null })}
+            </p>
+
             {createError && <p role="alert" className="text-sm text-coral-700 m-0">{createError}</p>}
-            <div className="flex gap-2">
+            <div className="flex justify-end gap-2 border-0 border-t border-solid border-gray-100 pt-3">
+              <button type="button" onClick={resetForm} className="btn-secondary text-sm py-2 px-4">Cancel</button>
               <button type="submit" disabled={creating} className="btn-primary flex items-center gap-2 text-sm py-2 px-4">
                 {creating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                 {creating ? 'Saving…' : editingId ? 'Save changes' : 'Create schedule'}
               </button>
-              <button type="button" onClick={resetForm} className="btn-secondary text-sm py-2 px-4">Cancel</button>
             </div>
           </form>
         )}
 
         {actionError && (
-          <p role="alert" className="text-sm text-coral-700 bg-coral/10 px-4 py-3 rounded-xl border border-solid border-coral/30 m-0">
-            {actionError}
-          </p>
-        )}
-
-        {/* Search / filter */}
-        {!loading && available && items.length > 0 && (
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex-1 min-w-[220px] max-w-xs">
-              <GlowInput icon={Search} type="text" placeholder="Search by name or URL…" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              {STATUS_FILTERS.map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setStatusFilter(f)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold capitalize border border-solid cursor-pointer transition-colors ${
-                    statusFilter === f ? 'bg-teal text-white border-teal' : 'bg-white border-gray-200 text-body hover:text-ink'
-                  }`}
-                >
-                  {f} · {filterCounts[f]}
-                </button>
-              ))}
-            </div>
-          </div>
+          <p role="alert" className="alert alert-danger m-0">{actionError}</p>
         )}
 
         {/* States */}
         {loading && (
-          <div className="space-y-3" role="status" aria-label="Loading schedules">
-            {[1, 2].map((i) => <div key={i} className="h-28 bg-gray-100 rounded-2xl animate-pulse" />)}
+          <div className="space-y-2" role="status" aria-label="Loading schedules">
+            {[1, 2, 3].map((i) => <div key={i} className="h-[60px] bg-gray-100 rounded-xl animate-pulse" />)}
           </div>
         )}
 
         {error && (
-          <p role="alert" className="text-sm text-coral-700 bg-coral/10 px-4 py-3 rounded-xl border border-solid border-coral/30 m-0">{error}</p>
+          <p role="alert" className="alert alert-danger m-0">{error}</p>
         )}
 
         {!loading && !error && !available && (
-          <p className="text-sm text-body bg-teal/10 px-4 py-3 rounded-xl border border-solid border-teal/30 m-0">
+          <p className="text-sm text-iris-800 bg-iris-50 px-3 py-2 rounded-lg border border-solid border-iris-200 m-0">
             Database not configured — schedules require MSSQL to persist.
           </p>
         )}
 
         {!loading && !error && available && items.length === 0 && !showForm && (
-          <div className="card p-10 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-teal/10 flex items-center justify-center mx-auto mb-4">
-              <CalendarClock className="w-7 h-7 text-teal" />
-            </div>
-            <h2 className="font-heading font-semibold text-lg text-ink m-0">No schedules yet</h2>
-            <p className="text-sm text-body mt-1 mb-5 max-w-sm mx-auto">
+          <div className="card p-8 text-center">
+            <h2 className="font-heading font-semibold text-base text-ink m-0">No schedules yet</h2>
+            <p className="text-xs text-body mt-1 mb-4 max-w-sm mx-auto">
               Set up a schedule and we&apos;ll crawl your site for accessibility issues automatically, then alert you to changes.
             </p>
             <button onClick={openCreateForm} className="btn-primary">
@@ -655,108 +675,140 @@ export default function CrawlSchedulesPage() {
         )}
 
         {!loading && !error && items.length > 0 && filteredItems.length === 0 && (
-          <p className="text-sm text-body text-center py-10 m-0">No schedules match your search or filter.</p>
+          <p className="text-sm text-body text-center py-6 m-0">No schedules match your search or filter.</p>
         )}
 
-        {/* Schedule cards */}
+        {/* Schedule rows */}
         {!loading && !error && filteredItems.length > 0 && (
-          <ul className="space-y-3 list-none p-0 m-0">
+          <ul className="space-y-2 list-none p-0 m-0 stagger">
             {filteredItems.map((item) => {
               const isExpanded = expandedId === item.id;
               const isRunning = item.status === 'running';
               const label = item.name || domainOf(item.root_url);
               const failed = item.last_run_status === 'failed' || item.last_run_status === 'cancelled';
+              const dot = isRunning ? 'bg-brand-blue animate-pulse' : failed ? 'bg-coral' : item.enabled ? 'bg-sage' : 'bg-gray-300';
+              const lastDot = isRunning ? 'bg-brand-blue' : failed ? 'bg-coral' : 'bg-sage';
+              const lastLabel = item.last_run_status ? (RUN_STATUS_BADGE[item.last_run_status] || item.last_run_status) : null;
+              const schedText = describeSchedule(item);
+              const toggleExpand = () => setExpandedId(isExpanded ? null : item.id);
               return (
-                <li key={item.id} className={`card overflow-hidden ${item.enabled ? '' : 'opacity-75'}`}>
-                  <div className="p-5 flex flex-wrap items-start gap-x-6 gap-y-4">
-                    <div className="flex items-start gap-4 flex-1 min-w-[260px]">
-                      <span className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${isRunning ? 'bg-brand-blue/10 text-brand-blue-700' : failed ? 'bg-coral/10 text-coral-700' : 'bg-teal/10 text-teal'}`}>
-                        {isRunning ? <Radio size={20} className="animate-pulse" /> : failed ? <AlertTriangle size={20} /> : <CalendarClock size={20} />}
-                      </span>
+                <li key={item.id} className={`card transition-opacity ${item.enabled || menuId === item.id ? '' : 'opacity-90'} ${menuId === item.id ? 'relative z-20' : ''}`}>
+                  <div
+                    className="relative px-3 py-2.5 min-h-[60px] flex items-center gap-3 rounded-xl cursor-pointer hover:bg-teal/[0.04] transition-colors"
+                    onClick={toggleExpand}
+                  >
+                    <ChevronDown size={16} aria-hidden="true" className={`flex-shrink-0 text-body transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                    <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dot}`} aria-hidden="true" title={isRunning ? 'Running' : item.enabled ? 'Active' : 'Paused'} />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-heading font-semibold text-ink text-base m-0 truncate max-w-[280px]" title={label}>{label}</h3>
-                          <ScheduleStatusBadge status={item.status} />
-                        </div>
-                        <a href={item.root_url} target="_blank" rel="noreferrer" title={item.root_url}
-                          className="mt-0.5 inline-flex items-center gap-1 text-xs text-teal hover:underline max-w-full">
-                          <span className="truncate">{item.root_url}</span>
-                          <ExternalLink size={11} className="flex-shrink-0" aria-label="opens in new tab" />
+                        <h2 className="m-0 text-sm">
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            aria-label={`${label}: ${isExpanded ? 'hide' : 'show'} recent runs`}
+                            onClick={(e) => { e.stopPropagation(); toggleExpand(); }}
+                            title={label}
+                            className="block min-h-[24px] font-heading font-semibold text-ink text-sm text-left bg-transparent border-0 p-0 max-w-full truncate cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 rounded"
+                          >
+                            {label}
+                          </button>
+                        </h2>
+                        <a
+                          href={item.root_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`${item.root_url} (opens in new tab)`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="relative inline-flex items-center min-h-[24px] max-w-full text-xs text-body hover:text-teal hover:underline truncate align-top"
+                        >
+                          {item.root_url}
                         </a>
-                        <p className="mt-2 mb-0 text-sm text-ink inline-flex items-center gap-1.5">
-                          <Clock size={13} className="text-body flex-shrink-0" /> {describeSchedule(item)}
-                        </p>
+                        <p className="md:hidden m-0 text-xs text-ink">{schedText}</p>
                       </div>
                     </div>
-
-                    <dl className="flex gap-8 m-0 text-sm">
-                      <div>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wide text-body">Next run</dt>
-                        <dd className="m-0 mt-1">
-                          {item.enabled && item.next_run_at ? (
-                            <>
-                              <span className="block font-semibold text-ink">in {timeUntil(item.next_run_at, nowTick)}</span>
-                              <span className="block text-xs text-body">{formatDate(item.next_run_at)}</span>
-                            </>
-                          ) : <span className="text-body">Paused</span>}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wide text-body">Last result</dt>
-                        <dd className="m-0 mt-1">
-                          {item.last_run_status ? (
-                            <>
-                              <StatusBadge status={RUN_STATUS_BADGE[item.last_run_status] || item.last_run_status} />
-                              <span className="block text-xs text-body mt-1">{formatDate(item.last_run_at)}</span>
-                            </>
-                          ) : <span className="text-body">Not run yet</span>}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    <div className="flex items-center gap-2 ml-auto">
-                      {isRunning ? (
-                        <button
-                          onClick={() => handleStop(item)}
-                          disabled={stoppingId === item.id}
-                          aria-label={`Stop the running crawl for ${label}`}
-                          className="btn-secondary !py-2 text-sm"
-                        >
-                          {stoppingId === item.id ? <RefreshCw size={14} className="animate-spin" /> : <Square size={14} />} Stop
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleRunNow(item)}
-                          disabled={runningId === item.id}
-                          aria-label={`Run ${label} now`}
-                          className="btn-secondary !py-2 text-sm !text-teal"
-                        >
-                          {runningId === item.id ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />} Run now
-                        </button>
-                      )}
+                    <p className="hidden md:block w-44 m-0 text-xs text-ink truncate" title={schedText}>{schedText}</p>
+                    <div className="hidden sm:block w-24 text-xs">
+                      {item.enabled && item.next_run_at ? (
+                        <span className="font-medium text-ink" title={`Next run: ${formatDate(item.next_run_at)}`}>in {timeUntil(item.next_run_at, nowTick)}</span>
+                      ) : <span className="text-body">Paused</span>}
+                    </div>
+                    <div className="hidden sm:block w-24 text-xs">
+                      {lastLabel ? (
+                        <span className="inline-flex items-center gap-1.5 text-body" title={`Last run: ${formatDate(item.last_run_at)}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${lastDot}`} aria-hidden="true" />
+                          {lastLabel}
+                        </span>
+                      ) : <span className="text-body" title="Not run yet">—</span>}
+                    </div>
+                    <div
+                      className={`relative ${menuId === item.id ? 'z-30' : 'z-10'} flex items-center gap-3 ml-auto flex-shrink-0`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <Switch
                         checked={!!item.enabled}
                         onChange={() => handleToggle(item)}
                         disabled={togglingId === item.id}
                         label={`${item.enabled ? 'Pause' : 'Resume'} ${label}`}
                       />
-                      <button title="Edit schedule" aria-label={`Edit ${label}`} onClick={() => openEditForm(item)} className={`${ICON_BTN} hover:text-teal hover:bg-teal/10`}>
-                        <Pencil size={16} />
-                      </button>
-                      <button title="Delete schedule" aria-label={`Delete ${label}`} onClick={() => handleDelete(item.id)} disabled={deletingId === item.id} className={`${ICON_BTN} hover:text-coral hover:bg-coral/10`}>
-                        {deletingId === item.id ? <RefreshCw size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                      </button>
+                      {isRunning ? (
+                        <button
+                          onClick={() => handleStop(item)}
+                          disabled={stoppingId === item.id}
+                          title="Stop the running crawl"
+                          aria-label={`Stop the running crawl for ${label}`}
+                          className={`${ICON_BTN} !w-7 !h-7 !bg-coral !text-white hover:!bg-coral-700`}
+                        >
+                          {stoppingId === item.id ? <RefreshCw size={15} className="animate-spin" /> : <Square size={13} />}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleRunNow(item)}
+                          disabled={runningId === item.id}
+                          title="Run now"
+                          aria-label={`Run ${label} now`}
+                          className={`${ICON_BTN} !w-7 !h-7 !bg-teal !text-white hover:!bg-teal-700`}
+                        >
+                          {runningId === item.id ? <RefreshCw size={15} className="animate-spin" /> : <Play size={13} />}
+                        </button>
+                      )}
+                      <div className="relative" data-menu-root>
+                        <button
+                          type="button"
+                          onClick={() => setMenuId(menuId === item.id ? null : item.id)}
+                          title="More actions"
+                          aria-label={`More actions for ${label}`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuId === item.id}
+                          className={`${ICON_BTN} !w-7 !h-7 hover:text-ink hover:bg-gray-100`}
+                        >
+                          <MoreHorizontal size={15} />
+                        </button>
+                        {menuId === item.id && (
+                          <div role="menu" className="absolute right-0 top-full mt-1 z-30 w-36 rounded-lg border border-solid border-gray-200 bg-white py-1 shadow-lg reveal-down">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              aria-label={`Edit ${label}`}
+                              onClick={() => { setMenuId(null); openEditForm(item); }}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-ink text-left border-0 bg-transparent cursor-pointer hover:bg-gray-50"
+                            >
+                              <Pencil size={13} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              aria-label={`Delete ${label}`}
+                              onClick={() => { setMenuId(null); handleDelete(item.id); }}
+                              disabled={deletingId === item.id}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-coral-700 text-left border-0 bg-transparent cursor-pointer hover:bg-coral/10 disabled:opacity-40"
+                            >
+                              {deletingId === item.id ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />} Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
-
-                  <button
-                    onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                    aria-expanded={isExpanded}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-body hover:text-teal bg-gray-50/70 border-0 border-t border-solid border-gray-100 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal/40"
-                  >
-                    <History size={13} /> {isExpanded ? 'Hide recent runs' : 'Show recent runs'}
-                    <ChevronDown size={14} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                  </button>
                   {isExpanded && <RunHistoryRow scheduleId={item.id} />}
                 </li>
               );
@@ -774,6 +826,6 @@ export default function CrawlSchedulesPage() {
         </details>
 
       </div>
-    </main>
+    </div>
   );
 }

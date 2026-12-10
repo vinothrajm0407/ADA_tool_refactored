@@ -51,21 +51,21 @@ function TeamTab() {
       </p>
     </div>
   );
-  if (state.loading) return <div className="card p-6 space-y-4">{header}<p className="text-sm text-body">Loading…</p></div>;
+  if (state.loading) return <div className="card p-5 space-y-4">{header}<p className="text-sm text-body">Loading…</p></div>;
   if (state.denied) {
     return (
-      <div className="card p-6 space-y-4">{header}
+      <div className="card p-5 space-y-4">{header}
         <p className="text-sm text-body">You are a <b className="text-ink">Developer</b>. Only an Approver can change roles.</p>
       </div>
     );
   }
-  if (state.error) return <div className="card p-6 space-y-4">{header}<p className="text-sm text-coral">Could not load the team.</p></div>;
+  if (state.error) return <div className="card p-5 space-y-4">{header}<p className="text-sm text-coral-700">Could not load the team.</p></div>;
 
   const needle = query.trim().toLowerCase();
   const users = state.users.filter(u => !needle || `${u.name} ${u.email}`.toLowerCase().includes(needle));
   const approvers = state.users.filter(u => u.role === 'approver').length;
   return (
-    <div className="card p-6 space-y-4">
+    <div className="card p-5 space-y-4">
       {header}
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <label className="flex-1 min-w-[200px]">
@@ -74,7 +74,7 @@ function TeamTab() {
         </label>
         <p className="text-xs text-body">{state.users.length} people · {approvers} Approver{approvers !== 1 ? 's' : ''}</p>
       </div>
-      {error && <p className="text-sm text-coral" role="alert">{error}</p>}
+      {error && <p className="text-sm text-coral-700" role="alert">{error}</p>}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -89,7 +89,7 @@ function TeamTab() {
               const isMe = u.id === state.me;
               const approver = u.role === 'approver';
               return (
-                <tr key={u.id} className="border-t border-gray-100">
+                <tr key={u.id} className="border-0 border-solid border-t border-gray-100">
                   <td className="py-2.5 pr-3">
                     <p className="font-medium text-ink">{u.name}{isMe && <span className="text-body font-normal"> (you)</span>}</p>
                     <p className="text-xs text-body">{u.email}{!u.verified && ' · email not verified'}</p>
@@ -193,11 +193,11 @@ function ApiKeysTab() {
   }
 
   return (
-    <div className="card p-6 space-y-5">
+    <div className="card p-5 space-y-5">
       <div>
         <h2 className="font-heading font-semibold text-lg text-ink">API keys</h2>
         <p className="text-sm text-body mt-0.5">
-          For scripts and CI, such as the ADA GitHub Action. A key acts as you, so keep it in a secret
+          For scripts and CI, such as the AccessZen GitHub Action. A key acts as you, so keep it in a secret
           store (for GitHub: a repository secret named <code className="font-mono">ADA_API_KEY</code>).
         </p>
       </div>
@@ -221,7 +221,7 @@ function ApiKeysTab() {
       </form>
 
       {created && (
-        <div className="rounded-xl border border-sage/40 bg-sage/10 p-4 space-y-2" role="status">
+        <div className="rounded-xl border border-solid border-sage/40 bg-sage/10 p-4 space-y-2" role="status">
           <p className="text-sm font-medium text-ink">
             Copy “{created.label}” now. You won’t be able to see it again.
           </p>
@@ -237,12 +237,12 @@ function ApiKeysTab() {
         </div>
       )}
 
-      {error && <p className="text-xs text-coral" role="alert">{error}</p>}
+      {error && <p className="text-xs text-coral-700" role="alert">{error}</p>}
 
       {keys === null ? (
         <p className="text-sm text-body">Loading…</p>
       ) : keys.length === 0 ? (
-        <p className="text-sm text-body">No API keys yet.</p>
+        <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center"><KeyRound size={18} className="mx-auto text-body" aria-hidden="true" /><p className="text-sm font-medium text-ink mt-2">No API keys yet</p><p className="text-xs text-body mt-0.5">Name a key above and create it to run AccessZen from scripts or CI.</p></div>
       ) : (
         <table className="w-full text-sm">
           <thead>
@@ -256,7 +256,7 @@ function ApiKeysTab() {
           </thead>
           <tbody>
             {keys.map((k) => (
-              <tr key={k.id} className="border-t border-gray-100">
+              <tr key={k.id} className="border-0 border-solid border-t border-gray-100">
                 <td className="py-2.5 text-ink">{k.label}</td>
                 <td className="py-2.5 font-mono text-xs text-body">{k.key_prefix}…</td>
                 <td className="py-2.5 text-body">{shortDate(k.created_at)}</td>
@@ -272,7 +272,7 @@ function ApiKeysTab() {
                     onClick={() => handleRevoke(k.id)}
                     disabled={busy}
                     aria-label={confirmId === k.id ? `Confirm revoking ${k.label}` : `Revoke ${k.label}`}
-                    className="btn-secondary text-xs px-3 py-1 border-coral/40 text-coral hover:bg-coral/10"
+                    className="btn-secondary text-xs px-3 py-1 border-coral/40 text-coral-700 hover:bg-coral/10"
                   >
                     {confirmId === k.id ? 'Confirm revoke' : 'Revoke'}
                   </button>
@@ -288,7 +288,7 @@ function ApiKeysTab() {
 
 function ProfileTab({ user }) {
   return (
-    <div className="card p-6 space-y-5">
+    <div className="card p-5 space-y-5">
       <div>
         <h2 className="font-heading font-semibold text-lg text-ink">Profile</h2>
         <p className="text-sm text-body mt-0.5">
@@ -315,10 +315,10 @@ function ProfileTab({ user }) {
 
 function AppearanceTab({ reducedMotion, setReducedMotion }) {
   return (
-    <div className="card p-6 space-y-6">
+    <div className="card p-5 space-y-6">
       <div>
         <h2 className="font-heading font-semibold text-lg text-ink">Appearance</h2>
-        <p className="text-sm text-body mt-0.5">Accessibility display preferences for the ADA Tool.</p>
+        <p className="text-sm text-body mt-0.5">Accessibility display preferences for AccessZen.</p>
       </div>
 
       <div className="flex items-start justify-between gap-4">
@@ -356,7 +356,7 @@ function SecurityTab({ user }) {
   }
 
   return (
-    <div className="card p-6 space-y-5">
+    <div className="card p-5 space-y-5">
       <div>
         <h2 className="font-heading font-semibold text-lg text-ink">Security</h2>
         <p className="text-sm text-body mt-0.5">
@@ -375,7 +375,7 @@ function SecurityTab({ user }) {
               <CheckCircle2 size={13} /> If that email is registered, a reset link is on its way.
             </p>
           )}
-          {error && <p className="text-xs text-coral mt-2">{error}</p>}
+          {error && <p className="text-xs text-coral-700 mt-2">{error}</p>}
         </div>
         <button
           type="button"
@@ -408,11 +408,11 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="flex-1 overflow-auto bg-ivory p-6 min-h-0" role="main">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <main className="flex-1 overflow-auto bg-ivory p-5 min-h-0" role="main">
+      <div className="max-w-[1600px] mx-auto space-y-4">
         <PageHeader title="Settings" description="Manage your account and accessibility preferences." />
 
-        <div className="flex flex-col sm:flex-row gap-6">
+        <div className="flex flex-col sm:flex-row gap-4">
           <nav aria-label="Settings sections" className="flex sm:flex-col gap-1 sm:w-48 flex-shrink-0">
             {TABS.map((t) => {
               const Icon = t.icon;
@@ -445,7 +445,7 @@ export default function SettingsPage() {
 
         <div className="card p-5 border-2 border-coral/20">
           <div className="flex items-center gap-2 mb-3">
-            <Trash2 size={20} className="text-coral shrink-0" />
+            <Trash2 size={20} className="text-coral-700 shrink-0" />
             <h3 className="font-heading font-semibold text-lg text-ink">Danger Zone</h3>
           </div>
           <hr className="border-coral/20 mb-4" />
@@ -456,7 +456,7 @@ export default function SettingsPage() {
                 Clears cached UI preferences stored in this browser. Your account and scan history are not affected.
               </p>
               {confirmReset && (
-                <p className="text-xs text-coral mt-1 font-medium">
+                <p className="text-xs text-coral-700 mt-1 font-medium">
                   Are you sure? Click again to confirm.
                 </p>
               )}
@@ -469,7 +469,7 @@ export default function SettingsPage() {
               )}
               <button
                 className={`btn-secondary text-sm px-4 py-2 flex items-center gap-2 ${
-                  confirmReset ? 'border-coral text-coral hover:bg-coral/10' : ''
+                  confirmReset ? 'border-coral text-coral-700 hover:bg-coral/10' : ''
                 }`}
                 onClick={handleResetLocalData}
               >

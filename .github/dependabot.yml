@@ -1,0 +1,12 @@
+# Opens a PR whenever a new axe-core ships, so new WCAG rules/versions reach the scanners.
+# Scan tags are derived from the installed axe (wcag_a_aa_tags), so the PR alone is enough.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule: { interval: weekly }
+    allow: [{ dependency-name: axe-playwright-python }]
+  - package-ecosystem: npm
+    directory: /extension
+    schedule: { interval: weekly }
+    allow: [{ dependency-name: axe-core }]

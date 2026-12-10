@@ -81,7 +81,7 @@ def _email_html(title: str, color: str, lines: list[str], button: str | None = N
     return (f'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">'
             f'<div style="background:{color};color:#fff;padding:14px 20px;font-size:16px;font-weight:700">{title}</div>'
             f'<div style="padding:18px 20px">{body}{btn}</div>'
-            f'<div style="padding:10px 20px;background:#f9fafb;font-size:11px;color:#888">ADA Tool · Fix approvals</div></div>')
+            f'<div style="padding:10px 20px;background:#f9fafb;font-size:11px;color:#888">AccessZen · Fix approvals</div></div>')
 
 
 def _send(user: dict, subject: str, title: str, color: str, lines: list[str], text: str, button: str = "Open Fix History",

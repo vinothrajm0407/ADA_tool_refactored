@@ -12,7 +12,7 @@ class Config:
     SCAN_QUEUE_NAME = os.getenv("SCAN_QUEUE_NAME", "ada_scan_queue")
     SCAN_WORKER_MAX_WORKERS = int(os.getenv("SCAN_WORKER_MAX_WORKERS", "2"))
     # in-memory queue: crawls get their own slots, so a long crawl can't hold up single-page scans
-    CRAWL_WORKER_MAX_WORKERS = int(os.getenv("CRAWL_WORKER_MAX_WORKERS", "2"))
+    CRAWL_WORKER_MAX_WORKERS = int(os.getenv("CRAWL_WORKER_MAX_WORKERS", "1"))  # each crawl runs CRAWL_CONCURRENCY browsers (~1 GB each on heavy sites); two at once filled 16 GB
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
     APP_ENV = os.getenv("APP_ENV", os.getenv("FLASK_ENV", "development"))
     IS_PRODUCTION = APP_ENV.lower() == "production"
@@ -45,6 +45,9 @@ class Config:
     APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:5000")
     # Phase 3 — AI summary (Feature 2)
     ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+    # Needed only when the key isn't scoped to a workspace (the API then
+    # rejects requests without an anthropic-workspace-id header).
+    ANTHROPIC_WORKSPACE_ID = os.getenv("ANTHROPIC_WORKSPACE_ID", "").strip()
     AI_SUMMARY_ENABLED = bool(os.getenv("ANTHROPIC_API_KEY", ""))
     AI_SUMMARY_MODEL = os.getenv("AI_SUMMARY_MODEL", "claude-sonnet-4-6")
     # Auto-Fix Tier 2 — free-tier Gemini instead of a paid Anthropic key
@@ -53,6 +56,8 @@ class Config:
     # constraint for Fix All / repeated testing (gemini-3.5-flash-lite has its own,
     # much higher per-model quota bucket) — chosen anyway for its higher patch quality.
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+    # Used for an hour once GEMINI_MODEL answers 429 (its quota ran out). Empty = no fallback.
+    GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
     # Phase 3 — Alert thresholds (Feature 3)
     ALERT_SCORE_DROP_THRESHOLD = int(os.getenv("ALERT_SCORE_DROP_THRESHOLD", "5"))
     ALERT_VIOLATION_INCREASE_THRESHOLD = int(os.getenv("ALERT_VIOLATION_INCREASE_THRESHOLD", "10"))

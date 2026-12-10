@@ -56,6 +56,8 @@ def cancel_crawl_job(crawl_id: str) -> bool:
     record = _inmemory_crawls.get(crawl_id) or db.get_crawl_job(crawl_id)
     if not record:
         return False
+    if record.get("status") not in ("running", "pending"):
+        return True  # already over: closing its tab must not relabel a finished crawl "cancelled"
     ended_at = _utcnow_iso()
     db.update_crawl_job_status(crawl_id, "cancelled", ended_at=ended_at)
     inmemory_update_crawl(crawl_id, status="cancelled", ended_at=ended_at)
@@ -103,7 +105,7 @@ def create_crawl_job(root_url: str, options: dict | None = None) -> dict:
 
     # Kept with the crawl so Re-crawl can log in again — the password never is.
     saved_login = {"assisted": assisted, **({"login": {k: login.get(k) for k in
-                   ("url", "username", "username_selector", "password_selector")}} if login else {})}
+                   ("url", "from_page", "username", "username_selector", "password_selector")}} if login else {})}
     extra_urls = options.get("extra_urls") or []
     for u in extra_urls:
         validate_url_for_scan(u)

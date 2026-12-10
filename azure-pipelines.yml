@@ -1,0 +1,67 @@
+# CI/CD for AccessZen on Azure: test → build the Docker image → deploy to App Service.
+# One-time setup and the names to fill in: docs/DEPLOY_AZURE.md
+trigger:
+  branches:
+    include: [main]
+pr: none   # Azure Repos runs PR builds through a Build Validation branch policy
+
+variables:
+  dockerRegistryServiceConnection: 'ada-acr'      # Service connection → Docker Registry → your ACR
+  azureSubscription: 'ada-azure'                  # Service connection → Azure Resource Manager
+  acrLoginServer: 'adatoolacr.azurecr.io'
+  imageRepository: 'ada-tool'
+  webAppName: 'ada-tool-api'
+  tag: '$(Build.BuildId)'
+
+stages:
+  - stage: Test
+    jobs:
+      - job: Test
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '3.11'
+          - script: pip install -r requirements.txt pytest pyyaml
+            displayName: Install Python packages
+          - script: python -m pytest tests/unit tests/integration tests/security -q -p no:cacheprovider
+            displayName: Backend tests
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '20.x'
+          - script: npm ci && npx vitest run
+            displayName: Frontend tests
+
+  - stage: Build
+    dependsOn: Test
+    jobs:
+      - job: Build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: Docker@2
+            displayName: Build and push image
+            inputs:
+              command: buildAndPush
+              containerRegistry: $(dockerRegistryServiceConnection)
+              repository: $(imageRepository)
+              dockerfile: Dockerfile
+              tags: |
+                $(tag)
+                latest
+
+  - stage: Deploy
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Deploy
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: AzureWebAppContainer@1
+            displayName: Deploy to App Service
+            inputs:
+              azureSubscription: $(azureSubscription)
+              appName: $(webAppName)
+              containers: $(acrLoginServer)/$(imageRepository):$(tag)

@@ -3,6 +3,7 @@ import { Sun, Moon, Eye, EyeOff, Mail, Lock, User } from 'lucide-react';
 import BrandLogo from '../components/ui/BrandLogo';
 import GlowInput from '../components/ui/GlowInput';
 import { useApp } from '../context/AppContext';
+import '../styles/landing.css';
 
 export default function SignupPage({ dark, toggleDark }) {
   const { navigate } = useApp();
@@ -43,12 +44,12 @@ export default function SignupPage({ dark, toggleDark }) {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || 'Registration failed. Please try again.');
+        setError(data.error || "We couldn't create your account. Check your details and try again.");
         return;
       }
       setRegistered(true);
     } catch {
-      setError('Unable to reach the server. Please try again.');
+      setError("Can't reach the server. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -71,9 +72,9 @@ export default function SignupPage({ dark, toggleDark }) {
   }
 
   return (
-    <div className={`${dark ?'dark':''} min-h-screen bg-ivory flex flex-col`}>
+    <div className={`${dark ?'dark':''} auth-aurora min-h-screen bg-ivory flex flex-col`}>
       {/* Header */}
-      <header className="h-16 flex items-center justify-between px-8 bg-white border-b border-gray-100">
+      <header className="auth-simple-head h-16 flex items-center justify-between px-5">
         <button
           onClick={() => navigate('landing')}
           className="hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal rounded-xl"
@@ -84,16 +85,16 @@ export default function SignupPage({ dark, toggleDark }) {
         <button
           onClick={toggleDark}
           aria-label="Toggle dark mode"
-          className="w-9 h-9 rounded-lg flex items-center justify-center text-body hover:bg-gray-100 transition-colors"
+          className="auth-simple-toggle"
         >
           {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
       </header>
 
       {/* Form card */}
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
+      <main className="flex-1 flex items-center justify-center px-4 py-6">
         <div className="w-full max-w-sm">
-          <div className="card p-8">
+          <div className="card auth-simple-card p-5">
             {registered ? (
               /* ── Check inbox confirmation ── */
               <div className="text-center">
@@ -137,11 +138,11 @@ export default function SignupPage({ dark, toggleDark }) {
               /* ── Registration form ── */
               <>
                 <h1 className="font-heading font-bold text-2xl text-ink mb-1">Create your account</h1>
-                <p className="text-sm text-body mb-7">Start using ADA Accessibility Intelligence</p>
+                <p className="text-sm text-body mb-7">Start using AccessZen</p>
 
                 <form onSubmit={handleSubmit} noValidate className="space-y-4">
                   {error && (
-                    <div className="rounded-xl bg-coral/10 border border-coral/20 px-4 py-3 text-sm text-coral">
+                    <div className="rounded-xl bg-coral/10 border border-coral/20 px-4 py-3 text-sm text-coral-700">
                       {error}
                     </div>
                   )}
@@ -200,7 +201,7 @@ export default function SignupPage({ dark, toggleDark }) {
                       Password
                     </label>
                     <div className="glow-input-wrapper">
-                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none z-10" />
+                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none z-10" />
                       <input
                         id="password"
                         type={showPw ? 'text' : 'password'}
@@ -214,7 +215,7 @@ export default function SignupPage({ dark, toggleDark }) {
                       <button
                         type="button"
                         onClick={() => setShowPw(p => !p)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-ink z-10"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-ink z-10"
                         aria-label={showPw ? 'Hide password' : 'Show password'}
                       >
                         {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
