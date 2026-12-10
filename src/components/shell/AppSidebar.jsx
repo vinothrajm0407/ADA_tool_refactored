@@ -3,6 +3,7 @@ import {
   ScanLine, History, CalendarClock, BellRing, ClipboardList, BookOpen, Plug, GitBranch, GitPullRequest,
   Network,
 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import BrandLogo from '../ui/BrandLogo';
 import { FEATURES } from '../../config/appConfig';
@@ -51,6 +52,11 @@ function isNavActive(navId, activePage) {
 
 export default function AppSidebar() {
   const { activePage, navigate, sidebarOpen, setSidebarOpen } = useApp();
+  const closeRef = useRef(null);
+
+  // On mobile the sidebar opens after the header in Tab order; move focus into it.
+  // (Close is lg:hidden, so on desktop this focus() is a no-op.)
+  useEffect(() => { if (sidebarOpen) closeRef.current?.focus(); }, [sidebarOpen]);
 
   return (
     <>
@@ -58,15 +64,16 @@ export default function AppSidebar() {
 
       <aside aria-label="Sidebar" className={[
         'fixed inset-y-0 left-0 z-30 w-[216px] bg-white flex flex-col h-full border-r border-gray-200/80',
-        'lg:relative lg:translate-x-0 lg:flex transition-transform duration-300 ease-out',
-        sidebarOpen ? 'translate-x-0 shadow-pop lg:shadow-none' : '-translate-x-full',
+        'lg:relative lg:translate-x-0 lg:flex lg:visible transition-[transform,visibility] duration-300 ease-out',
+        // invisible when closed: off-screen links must also leave the Tab order and the screen reader.
+        sidebarOpen ? 'translate-x-0 shadow-pop lg:shadow-none' : '-translate-x-full invisible',
       ].join(' ')}>
         <div className="h-12 px-3 flex items-center justify-between flex-shrink-0 border-b border-gray-100">
           <button onClick={() => navigate('dashboard')} aria-label="Go to dashboard"
             className="hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal rounded-lg">
             <BrandLogo variant="sidebar" />
           </button>
-          <button className="lg:hidden p-1 rounded-md text-body hover:bg-gray-100 transition-colors"
+          <button ref={closeRef} className="lg:hidden p-1 rounded-md text-body hover:bg-gray-100 transition-colors"
             onClick={() => setSidebarOpen(false)} aria-label="Close sidebar">
             <X size={15} />
           </button>

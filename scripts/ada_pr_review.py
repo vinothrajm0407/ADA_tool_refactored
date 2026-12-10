@@ -17,7 +17,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 MARKER = "<!-- ada-accessibility-review -->"
 SEVERITIES = ["minor", "moderate", "serious", "critical"]
@@ -183,6 +183,20 @@ def post_other_ci(body):
                         f"/pullrequests/{os.environ['BITBUCKET_PR_ID']}/comments")
             _upsert(comments + "?pagelen=100", comments + "/{}", token, {"content": {"raw": for_bitbucket(body)}},
                     lambda c: (c.get("content") or {}).get("raw"), lambda r: r.get("values", []))
+        elif os.environ.get("SYSTEM_PULLREQUEST_PULLREQUESTID"):   # Azure Pipelines (build validation)
+            token = os.environ.get("SYSTEM_ACCESSTOKEN")
+            threads = (f"{os.environ['SYSTEM_COLLECTIONURI'].rstrip('/')}/{quote(os.environ['SYSTEM_TEAMPROJECT'])}"
+                       f"/_apis/git/repositories/{os.environ['BUILD_REPOSITORY_ID']}"
+                       f"/pullRequests/{os.environ['SYSTEM_PULLREQUEST_PULLREQUESTID']}/threads")
+            v = "?api-version=7.1"
+            found = (_request("GET", threads + v, token) or {}).get("value", [])
+            mine = next((t for t in found if "## ADA Accessibility Review" in
+                         (((t.get("comments") or [{}])[0]).get("content") or "")), None)
+            if mine:
+                _request("PATCH", f"{threads}/{mine['id']}/comments/1{v}", token, {"content": body})
+            else:
+                _request("POST", threads + v, token,
+                         {"comments": [{"parentCommentId": 0, "content": body, "commentType": 1}], "status": 1})
         else:
             return False
         print("Posted ADA review on the pull request")

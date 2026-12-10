@@ -9,6 +9,7 @@ import GlowInput from '../components/ui/GlowInput';
 import PageHeader from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useApp } from '../context/AppContext';
+import { dayScheduleToCron, cronToDaySchedule } from '../utils/scheduleDays';
 
 const FREQ_LABELS = { hourly: 'Hourly', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
 const FREQ_OPTIONS = ['hourly', 'daily', 'weekly', 'monthly'];
@@ -46,6 +47,7 @@ function utcTimeToLocal(hhmm) {
 }
 
 const DOW_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DEFAULT_DAY_TIME = '09:00';
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // Best-effort English summary of a 5-field cron expression — covers the common
@@ -185,6 +187,12 @@ const ICON_BTN = 'inline-flex items-center justify-center w-9 h-9 rounded-lg tex
 
 // "Weekly at 09:00" / "Runs daily at 09:00 UTC" — the schedule in plain words.
 function describeSchedule(item) {
+  const onDay = item.schedule_type === 'cron' && cronToDaySchedule(item.cron_expression);
+  if (onDay) {
+    return onDay.freq === 'weekly'
+      ? `Weekly on ${DOW_NAMES[onDay.day]} at ${onDay.time}`
+      : `Monthly on day ${onDay.day} at ${onDay.time}`;
+  }
   if (item.schedule_type === 'cron') return cronToEnglish(item.cron_expression);
   const freq = FREQ_LABELS[item.frequency] || item.frequency;
   const t = item.time_of_day ? utcTimeToLocal(item.time_of_day) : null;
@@ -214,6 +222,8 @@ export default function CrawlSchedulesPage() {
   const [newName, setNewName] = useState('');
   const [newFreq, setNewFreq] = useState('weekly');
   const [newTime, setNewTime] = useState('');
+  const [newDow, setNewDow] = useState(() => new Date().getDay());
+  const [newDom, setNewDom] = useState(() => Math.min(new Date().getDate(), 28));
   const [newScheduleType, setNewScheduleType] = useState('simple');
   const [cronMin, setCronMin] = useState('*');
   const [cronHour, setCronHour] = useState('*');
@@ -273,6 +283,8 @@ export default function CrawlSchedulesPage() {
     setNewName('');
     setNewFreq('weekly');
     setNewTime('');
+    setNewDow(new Date().getDay());
+    setNewDom(Math.min(new Date().getDate(), 28));
     setNewScheduleType('simple');
     setCronMin('*'); setCronHour('*'); setCronDom('*'); setCronMonth('*'); setCronDow('*');
     setCreateError('');
@@ -289,7 +301,13 @@ export default function CrawlSchedulesPage() {
     setNewName(item.name || '');
     setNewFreq(item.frequency === 'cron' ? 'weekly' : item.frequency);
     setNewTime(item.time_of_day ? utcTimeToLocal(item.time_of_day) : '');
-    if (item.schedule_type === 'cron' && item.cron_expression) {
+    const onDay = item.schedule_type === 'cron' && cronToDaySchedule(item.cron_expression);
+    if (onDay) {
+      setNewScheduleType('simple');
+      setNewFreq(onDay.freq);
+      setNewTime(onDay.time);
+      if (onDay.freq === 'weekly') setNewDow(onDay.day); else setNewDom(onDay.day);
+    } else if (item.schedule_type === 'cron' && item.cron_expression) {
       setNewScheduleType('cron');
       const [min, hour, dom, month, dow] = item.cron_expression.trim().split(/\s+/);
       setCronMin(min || '*'); setCronHour(hour || '*'); setCronDom(dom || '*');
@@ -310,8 +328,11 @@ export default function CrawlSchedulesPage() {
     setCreateError('');
     const timeOfDayUtc = localTimeToUtc(newTime);
     const cronExpression = `${cronMin} ${cronHour} ${cronDom} ${cronMonth} ${cronDow}`;
+    const onDay = newScheduleType === 'simple' && (newFreq === 'weekly' || newFreq === 'monthly');
     const body = newScheduleType === 'cron'
       ? { name: newName.trim(), scheduleType: 'cron', cronExpression }
+      : onDay
+      ? { name: newName.trim(), scheduleType: 'cron', cronExpression: dayScheduleToCron(newFreq, newFreq === 'weekly' ? newDow : newDom, newTime || DEFAULT_DAY_TIME) }
       : { name: newName.trim(), scheduleType: 'simple', frequency: newFreq, timeOfDay: timeOfDayUtc };
     try {
       if (editingId) {
@@ -545,9 +566,28 @@ export default function CrawlSchedulesPage() {
                       </button>
                     ))}
                   </div>
+                  {newFreq === 'weekly' && (
+                    <div>
+                      <label htmlFor="sched-dow" className={LABEL}>Day of week</label>
+                      <select id="sched-dow" className={`${FIELD} w-36`} value={newDow} onChange={(e) => setNewDow(Number(e.target.value))}>
+                        {DOW_NAMES.map((name, i) => <option key={name} value={i}>{name}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  {newFreq === 'monthly' && (
+                    <div>
+                      <label htmlFor="sched-dom" className={LABEL}>Day of month</label>
+                      <select id="sched-dom" className={`${FIELD} w-28`} value={newDom} onChange={(e) => setNewDom(Number(e.target.value))}>
+                        {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label htmlFor="sched-time" className={LABEL}>
-                      {newFreq === 'hourly' ? 'At minute' : 'Time of day'} <span className="font-normal text-body">(local, optional)</span>
+                      {newFreq === 'hourly' ? 'At minute' : 'Time of day'}{' '}
+                      <span className="font-normal text-body">
+                        {newFreq === 'weekly' || newFreq === 'monthly' ? `(local, default ${DEFAULT_DAY_TIME})` : '(local, optional)'}
+                      </span>
                     </label>
                     <input id="sched-time" type="time" className={`${FIELD} w-32`} value={newTime} onChange={(e) => setNewTime(e.target.value)} />
                   </div>
@@ -583,6 +623,10 @@ export default function CrawlSchedulesPage() {
               <Clock size={14} className="flex-shrink-0 text-teal" />
               {newScheduleType === 'cron'
                 ? `${cronToEnglish(`${cronMin} ${cronHour} ${cronDom} ${cronMonth} ${cronDow}`)} (times are UTC)`
+                : newFreq === 'weekly'
+                ? `Weekly on ${DOW_NAMES[newDow]} at ${newTime || DEFAULT_DAY_TIME}`
+                : newFreq === 'monthly'
+                ? `Monthly on day ${newDom} at ${newTime || DEFAULT_DAY_TIME}`
                 : describeSchedule({ schedule_type: 'simple', frequency: newFreq, time_of_day: newTime ? localTimeToUtc(newTime) : null })}
             </p>
 

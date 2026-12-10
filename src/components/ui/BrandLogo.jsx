@@ -23,22 +23,30 @@ export function ZenMark({ size = 28, tile = false }) {
  *   "sidebar" / "landing" — mark + wordmark (+ tagline on landing); follows the theme
  *   "compact"             — app-icon tile only (mobile header)
  * `dark` forces light lettering (for dark panels in light mode).
+ * `byline={false}` drops "by United Techno" where the company's own logo is shown beside it.
  */
-export default function BrandLogo({ variant = 'sidebar', dark = false }) {
+export default function BrandLogo({ variant = 'sidebar', dark = false, byline = true }) {
   if (variant === 'compact') return <ZenMark size={28} tile />;
   const big = variant === 'landing';
   const ink = dark ? 'text-white' : 'text-ink';
   const zen = dark ? 'text-amber-300' : 'text-amber-700 dark:text-amber-300';
   return (
-    <span className="inline-flex items-center gap-2" role="img" aria-label={BRAND.productName}>
+    <span className="inline-flex items-center gap-2" role="img" aria-label={byline ? `${BRAND.productName} by ${BRAND.companyName}` : BRAND.productName}>
       <ZenMark size={big ? 34 : 28} />
       <span className="flex flex-col items-start leading-none" aria-hidden="true">
         <span className={`font-heading font-bold tracking-[-0.02em] ${big ? 'text-[21px]' : 'text-[18px]'} ${ink}`}>
           Access<span className={zen}>Zen</span>
         </span>
-        {big && (
-          <span className={`mt-1 text-[9.5px] font-semibold uppercase tracking-[0.18em] ${dark ? 'text-white/60' : 'text-body'}`}>
-            {BRAND.productTagline}
+        {big ? (
+          // One line, so the logo still fits the landing page's slim top bar.
+          <span className={`mt-1 whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.18em] ${dark ? 'text-white/60' : 'text-body'}`}>
+            {byline
+              ? <><span className="hidden sm:inline">{BRAND.productTagline} · </span>by {BRAND.companyName}</>
+              : BRAND.productTagline}
+          </span>
+        ) : (
+          <span className={`mt-1 text-[10px] font-medium ${dark ? 'text-white/70' : 'text-body'}`}>
+            by {BRAND.companyName}
           </span>
         )}
       </span>

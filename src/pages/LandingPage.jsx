@@ -321,7 +321,10 @@ export default function LandingPage({ onOpenApp, dark, toggleDark }) { // eslint
 
       <header className={`lp-nav ${scrolled ? 'is-scrolled' : ''}`}>
         <div className="lp-nav-inner">
-          <a href="#top" aria-label="AccessZen home"><BrandLogo variant="landing" /></a>
+          <div className="lp-brand">
+            <a href="#top" aria-label="AccessZen home"><BrandLogo variant="landing" byline={false} /></a>
+            <img src="/united-techno-logo.png" alt="United Techno" className="lp-company-logo" />
+          </div>
           <nav aria-label="Main navigation" className="lp-nav-links">
             <a href="#how-it-works">How it works</a>
             <a href="#features">Features</a>
@@ -584,7 +587,10 @@ export default function LandingPage({ onOpenApp, dark, toggleDark }) { // eslint
 
       <footer className="lp-footer">
         <div className="lp-wrap">
-          <BrandLogo variant="landing" />
+          <div className="lp-brand">
+            <BrandLogo variant="landing" byline={false} />
+            <img src="/united-techno-logo.png" alt="United Techno" className="lp-company-logo" />
+          </div>
           <p>&copy; {new Date().getFullYear()} United Techno. All rights reserved.</p>
         </div>
       </footer>

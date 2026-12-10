@@ -5,13 +5,13 @@ import { useApp } from '../context/AppContext';
 import './NewScanPage.css';
 import SingleScanForm from '../components/newscan/SingleScanForm';
 import CrawlForm from '../components/newscan/CrawlForm';
-import { EMPTY_LOGIN } from '../components/newscan/LoginPanel';
 import ScanProgress from '../components/newscan/ScanProgress';
 import ScanResults from '../components/newscan/ScanResults';
 import ScanComparisonView from '../components/newscan/ScanComparisonView';
 import ADAResultsView from '../components/ADAResultsView/ADAResultsView';
 import CrawlResultsPage from './CrawlResultsPage';
 import { nsFriendlyScanError } from '../components/newscan/scanUtils';
+import { MODULES, buildAssistiveResult } from '../config/assistiveModules';
 
 const TABS = [
   {
@@ -290,10 +290,14 @@ function ScanTabStrip({ tabs, activeId, onSelect, onClose, onNew, onCompare, onR
   );
 }
 
+// Outlives the page component, like the sessions in AppContext.
+let lastFocusedTab = null;
+
 export default function NewScanPage() {
   const {
     scanSessions, createScanSession, updateScanSession, closeScanSession,
     crawlSessions, createCrawlSession, updateCrawlSession, retargetCrawlSession, closeCrawlSession,
+    updateSessionAssistive,
   } = useApp();
 
   // Which single tab (scan or crawl) is currently shown. null means "no tab
@@ -301,7 +305,12 @@ export default function NewScanPage() {
   // one thing that decides what's on screen; it replaces the old page-wide
   // Page-audit/Site-crawl mode switch, which hid a whole type's tabs whenever
   // you were looking at the other type.
-  const [focusedTab, setFocusedTab] = useState(null); // { kind: 'single'|'crawl', id } | null
+  // Reopens the tab you left: leaving the page unmounts it, and starting on the
+  // blank form made a running audit/crawl look restarted (2026-12-09).
+  const [focusedTab, setFocusedTab] = useState(() => (
+    [...scanSessions, ...crawlSessions].some(s => s.id === lastFocusedTab?.id) ? lastFocusedTab : null
+  )); // { kind: 'single'|'crawl', id } | null
+  useEffect(() => { lastFocusedTab = focusedTab; }, [focusedTab]);
   // Which form the blank compose card shows — only matters while focusedTab is null.
   const [activeTab, setActiveTab] = useState('single');
   const [showUploadView, setShowUploadView] = useState(false);
@@ -320,8 +329,6 @@ export default function NewScanPage() {
   const [maxDepth, setMaxDepth]         = useState(3);
   const [fullSite, setFullSite]         = useState(false);
   const [crawlAssisted, setCrawlAssisted] = useState(false);
-  const [crawlLogin, setCrawlLogin] = useState(EMPTY_LOGIN);
-  const [scanLogin, setScanLogin] = useState(EMPTY_LOGIN);
   const [notifyEmail, setNotifyEmail]   = useState('');
   const [crawlLoading, setCrawlLoading] = useState(false);
   const [crawlError, setCrawlError]     = useState('');
@@ -358,7 +365,12 @@ export default function NewScanPage() {
   // kind), or the blank compose form if it was the last one left.
   const closeTab = useCallback((t) => {
     if (t.kind === 'single') closeScanSession(t.id);
-    else closeCrawlSession(t.id);
+    else {
+      // Closing a crawl's tab stops it too, so the next queued crawl can start;
+      // the server ignores this for a crawl that already finished.
+      apiFetch(`/api/crawl/${t.id}/stop`, { method: 'POST' }).catch(() => {});
+      closeCrawlSession(t.id);
+    }
     setFocusedTab(prev => {
       if (!prev || prev.id !== t.id) return prev;
       const remaining = combinedTabs.filter(x => x.id !== t.id);
@@ -376,47 +388,78 @@ export default function NewScanPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanSessions]);
 
-  const pollScan = useCallback((sessionId, jobId) => {
+  // Every page scan also runs all assistive modules (keyboard, contrast, forms,
+  // page structure, screen reader) in one call on one page load; results fill
+  // the assistive panel on the scan results. They use the saved site sign-in too.
+  const runAllAssistive = useCallback(async (sessionId, url, assisted) => {
+    const mods = MODULES.filter(m => m.status === 'active');
+    mods.forEach(m => updateSessionAssistive(sessionId, m.id, { status: 'running' }));
+    try {
+      const res = await apiFetch('/api/assisted/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // The audit itself is the history record; 5 extra "Assistive test" rows per audit was noise.
+        body: JSON.stringify({ url, modules: mods.map(m => m.id), assisted, saveHistory: false }),
+      });
+      const data = await res.json();
+      mods.forEach(m => {
+        const r = data.ok ? data.results?.[m.id] : null;
+        updateSessionAssistive(sessionId, m.id, r && r.ok !== false
+          ? { status: 'done', result: buildAssistiveResult(r, m.id, url) }
+          : { status: 'error', error: r?.errors?.[0] || data.error || 'Test failed.' });
+      });
+    } catch {
+      mods.forEach(m => updateSessionAssistive(sessionId, m.id, { status: 'error', error: 'Network error. Please try again.' }));
+    }
+  }, [updateSessionAssistive]);
+
+  const pollScan = useCallback((sessionId, jobId, url, assisted) => {
     const iv = setInterval(async () => {
       try {
         const res  = await apiFetch(`/api/scan/${jobId}`);
         const data = await res.json();
         if (!data.ok) { clearInterval(iv); updateScanSession(sessionId, { phase: 'failed', error: 'Could not retrieve scan status.' }); return; }
         const s = data.job?.status;
-        if (s === 'completed') { clearInterval(iv); updateScanSession(sessionId, { phase: 'done', result: data.job?.result ?? null }); }
+        if (s === 'completed') {
+          clearInterval(iv);
+          updateScanSession(sessionId, { phase: 'done', result: data.job?.result ?? null });
+        }
         else if (s === 'failed') { clearInterval(iv); updateScanSession(sessionId, { phase: 'failed', error: nsFriendlyScanError(data.job?.failure_reason) }); }
       } catch { clearInterval(iv); updateScanSession(sessionId, { phase: 'failed', error: 'Network error while polling scan status.' }); }
-    }, 2500);
+    }, 1000);
   }, [updateScanSession]);
 
-  const runScan = useCallback(async (sessionId, url, includeBestPractices, assisted = false, login) => {
+  const runScan = useCallback(async (sessionId, url, includeBestPractices, assisted = false) => {
+    updateScanSession(sessionId, { startedAt: Date.now() }); // the progress timer counts from here, across page visits
     try {
       const res  = await apiFetch('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, includeBestPractices, assisted, login: login?.enabled ? login : undefined }),
+        body: JSON.stringify({ url, includeBestPractices, assisted }),
       });
       const data = await res.json();
       if (!data.ok) { updateScanSession(sessionId, { phase: 'failed', error: data.error ?? 'Failed to start scan.' }); return; }
-      pollScan(sessionId, data.jobId);
+      pollScan(sessionId, data.jobId, url, assisted);
+      // Alongside the scan, not after it: each takes ~7 s on its own browser,
+      // so running them one after the other doubled the wait (2026-12-09).
+      runAllAssistive(sessionId, url, assisted);
     } catch { updateScanSession(sessionId, { phase: 'failed', error: 'Network error. Please try again.' }); }
-  }, [updateScanSession, pollScan]);
+  }, [updateScanSession, pollScan, runAllAssistive]);
 
   const handleStartScan = useCallback(() => {
     const url = composeUrl.trim();
     if (!url) return;
     const sessionId = createScanSession(url, composeBestPractices);
     // Kept with the tab (in memory only) so Retry can sign in again.
-    updateScanSession(sessionId, { assisted: composeAssisted, login: scanLogin.enabled ? scanLogin : null });
+    updateScanSession(sessionId, { assisted: composeAssisted });
     setFormUrl('');
-    setScanLogin(EMPTY_LOGIN);
     setFocusedTab({ kind: 'single', id: sessionId });
-    runScan(sessionId, url, composeBestPractices, composeAssisted, scanLogin);
-  }, [composeUrl, composeBestPractices, composeAssisted, scanLogin, createScanSession, updateScanSession, runScan]);
+    runScan(sessionId, url, composeBestPractices, composeAssisted);
+  }, [composeUrl, composeBestPractices, composeAssisted, createScanSession, updateScanSession, runScan]);
 
   const retryScan = useCallback((session) => {
     updateScanSession(session.id, { phase: 'scanning', error: '' });
-    runScan(session.id, session.url, session.includeBestPractices, !!session.assisted, session.login);
+    runScan(session.id, session.url, session.includeBestPractices, !!session.assisted);
   }, [updateScanSession, runScan]);
 
   const handleStartCrawl = useCallback(async () => {
@@ -428,19 +471,16 @@ export default function NewScanPage() {
       const res  = await apiFetch('/api/crawl', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, maxPages, maxDepth, fullSite, assisted: crawlAssisted, notifyEmail: notifyEmail.trim() || undefined,
-          login: crawlLogin.enabled ? crawlLogin : undefined,
-          compareSignedOut: crawlLogin.enabled && !!crawlLogin.compare }),
+        body: JSON.stringify({ url, maxPages, maxDepth, fullSite, assisted: crawlAssisted, notifyEmail: notifyEmail.trim() || undefined }),
       });
       const data = await res.json();
       if (!data.ok) { setCrawlLoading(false); setCrawlError(data.error || 'Failed to start crawl.'); return; }
       createCrawlSession(data.crawl_id, url);
       setCrawlLoading(false);
       setCrawlUrl('');
-      setCrawlLogin(EMPTY_LOGIN); // a new crawl starts with a blank login
       setFocusedTab({ kind: 'crawl', id: data.crawl_id });
     } catch { setCrawlLoading(false); setCrawlError('Network error. Please try again.'); }
-  }, [crawlUrl, maxPages, maxDepth, fullSite, crawlAssisted, crawlLogin, notifyEmail, createCrawlSession]);
+  }, [crawlUrl, maxPages, maxDepth, fullSite, crawlAssisted, notifyEmail, createCrawlSession]);
 
   const result     = activeSession?.result ?? null;
   const violations = result?.axeResult?.violations ?? [];
@@ -548,8 +588,6 @@ export default function NewScanPage() {
                   includeBestPractices={composeBestPractices}
                   onBestPracticesChange={setComposeBestPractices}
                   assisted={composeAssisted}
-                  login={scanLogin}
-                  onLoginChange={setScanLogin}
                   scanPhase="idle"
                   scanError=""
                   onStartScan={handleStartScan}
@@ -567,8 +605,6 @@ export default function NewScanPage() {
                   fullSite={fullSite}
                   onFullSiteChange={setFullSite}
                   assisted={crawlAssisted}
-                  login={crawlLogin}
-                  onLoginChange={setCrawlLogin}
                   notifyEmail={notifyEmail}
                   onNotifyEmailChange={setNotifyEmail}
                   crawlLoading={crawlLoading}
@@ -619,7 +655,7 @@ export default function NewScanPage() {
 
             {!showCompare && activeSession?.phase === 'scanning' && (
               <div className="card">
-                <ScanProgress bare url={activeSession.url} />
+                <ScanProgress bare url={activeSession.url} startedAt={activeSession.startedAt} />
               </div>
             )}
 

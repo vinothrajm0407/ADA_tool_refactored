@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   GitBranch, CheckCircle2, Trash2, Plus, X, Settings2, Link2, Lock, ShieldCheck,
-  FolderGit2, Rocket, Loader2, Globe, KeyRound, Eye, EyeOff, ChevronDown, ChevronUp, AlertTriangle,
+  FolderGit2, Rocket, Loader2, Globe, KeyRound, Eye, EyeOff, ChevronDown, ChevronUp, AlertTriangle, Copy,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { tokenExpiry } from '../utils/tokenExpiry';
@@ -71,7 +71,8 @@ function repoProviderLabel(repoUrl) {
 function repoDisplayName(repoUrl) {
   try {
     const path = new URL(repoUrl).pathname.replace(/^\/|\/$/g, '').replace(/\.git$/, '');
-    return path || repoUrl;
+    // Azure: org/My%20Project/_git/repo → org/My Project/repo
+    return decodeURIComponent(path).replace('/_git/', '/') || repoUrl;
   } catch { return repoUrl; }
 }
 
@@ -482,7 +483,36 @@ function ConnectRepoModal({ onClose, onConnected, initial, triggerRef }) {
   );
 }
 
-// ── Turn on PR checks (GitHub / GitLab / Bitbucket) ────────────────────────────
+function CopyBlock({ label, text, mono = true }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold">{label}</span>
+        <button type="button" className="btn-secondary text-xs py-1 px-2 flex items-center gap-1"
+          onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
+          <Copy size={12} /> {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre className={`m-0 p-2 bg-white border border-solid border-gray-200 rounded-lg overflow-x-auto max-h-56 whitespace-pre ${mono ? 'font-mono' : ''}`}>{text}</pre>
+    </div>
+  );
+}
+
+// Azure DevOps: no one-click setup yet, so show the pipeline file, key and steps.
+function AzurePrCheckSteps({ data }) {
+  return (
+    <div className="w-full text-xs text-body bg-sage/10 rounded-xl px-3 py-3 space-y-3" role="status">
+      <p className="m-0 font-semibold">Set up the PR check in Azure DevOps (about 5 minutes):</p>
+      <ol className="m-0 pl-5 space-y-1">{data.steps.map(s => <li key={s}>{s}</li>)}</ol>
+      <CopyBlock label="API key (shown once — save it as the secret variable)" text={data.api_key} />
+      <CopyBlock label={data.file} text={data.yaml} />
+      {data.warning && <p className="m-0 text-amber-700">⚠ {data.warning}</p>}
+    </div>
+  );
+}
+
+// ── Turn on PR checks (GitHub / GitLab / Bitbucket; Azure DevOps via steps) ───
 // One click: API key saved as the repo secret + a PR adding the workflow that
 // fails only on issues a pull request adds ("Stop new problems").
 export function PrCheckButton({ link }) {
@@ -499,6 +529,7 @@ export function PrCheckButton({ link }) {
     }
   }
 
+  if (state.status === 'done' && state.manual) return <AzurePrCheckSteps data={state} />;
   if (state.status === 'done') {
     return (
       <div className="w-full text-xs text-body bg-sage/10 rounded-xl px-3 py-2 space-y-1" role="status">
@@ -612,7 +643,7 @@ function RepoLinkCard({ link, onEdit, onDisconnect, disconnecting, editButtonRef
       </div>
       </div>
 
-      {['github', 'gitlab', 'bitbucket'].includes(link.provider || 'github') && (
+      {['github', 'gitlab', 'bitbucket', 'azure'].includes(link.provider || 'github') && (
         <div className="mt-3 pt-3 border-0 border-solid border-t border-gray-100">
           <PrCheckButton link={link} />
         </div>

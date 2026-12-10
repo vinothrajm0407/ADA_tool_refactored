@@ -452,3 +452,7 @@ html.dark .auth-simple-toggle{border-color:#263640;background:#101b21cc;color:#e
 .show-arc{stroke-dashoffset:82}
 .show-row,.show-row em{opacity:1}
 }
+/* AccessZen logo + the company's own logo, split by a thin rule */
+.lp-brand{display:flex;align-items:center;gap:14px}
+.lp-company-logo{height:30px;width:auto;padding-left:14px;border-left:1px solid var(--line)}
+@media (max-width:640px){.lp-nav .lp-company-logo{display:none}}

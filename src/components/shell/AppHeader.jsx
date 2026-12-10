@@ -7,7 +7,7 @@ import { useTheme } from '../../utils/theme';
 import BrandLogo from '../ui/BrandLogo';
 
 // Every activePage App.jsx can route to needs an entry here, or the breadcrumb says "Dashboard".
-const pageTitles = {
+export const pageTitles = {
   dashboard:            'Dashboard',
   'new-scan':           'Run Audit',
   'scan-history':       'Audit History',

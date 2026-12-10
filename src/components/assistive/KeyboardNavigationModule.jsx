@@ -1,4 +1,12 @@
-import { ResultSummary, ResultLayout, ChecksList, AllClear, ErrorCard, Section } from './ResultParts';
+import { ResultSummary, ResultLayout, ChecksList, AllClear, ErrorCard, Section, IssueList, SIDE_LIST, SIDE_ROW } from './ResultParts';
+
+// What a failed check means, in the words of the problem (check labels are worded as the goal).
+const FAILED_TITLE = {
+  'focusable-elements-present': 'Nothing on the page can be reached with the keyboard',
+  'initial-focus-reachable': 'Pressing Tab doesn’t move focus onto the page',
+  'tab-navigation-progresses': 'Tab gets stuck on the same few elements',
+  'focus-indicator-visible': 'You can’t see which element has keyboard focus',
+};
 
 function computeScore(checks) {
   if (!checks?.length) return 0;
@@ -34,6 +42,16 @@ export default function KeyboardNavigationModule({ result }) {
       />
       <ResultLayout
         main={<>
+          {failed.length > 0 && (
+            <IssueList
+              testType="keyboard"
+              url={result?.url}
+              issues={failed.map((c) => ({
+                type: c.id, severity: 'error', wcag: c.wcag,
+                message: FAILED_TITLE[c.id] ?? c.label, detail: c.details,
+              }))}
+            />
+          )}
           {checks.length > 0 && <ChecksList checks={checks} />}
           {checks.length > 0 && failed.length === 0 && (
             <AllClear title="All keyboard checks passed" text="This page passed every automated keyboard accessibility check." />
@@ -41,10 +59,10 @@ export default function KeyboardNavigationModule({ result }) {
         </>}
         side={focusPath.length > 0 && (
           <Section title="Tab order" hint={`First ${focusPath.length} stop${focusPath.length !== 1 ? 's' : ''}`}>
-            <ol className="list-none m-0 p-0 max-h-72 overflow-y-auto space-y-0.5">
+            <ol className={SIDE_LIST}>
               {focusPath.map((selector, i) => (
-                <li key={i} className="flex items-center gap-2 px-1 h-7 rounded-md hover:bg-gray-50">
-                  <span className="w-5 h-5 rounded-full bg-teal/10 text-teal-800 text-[11px] font-bold flex items-center justify-center flex-shrink-0 tabular-nums">
+                <li key={i} className={SIDE_ROW}>
+                  <span className="w-6 h-6 rounded-full bg-teal text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0 tabular-nums">
                     {i + 1}
                   </span>
                   <code className="text-xs font-mono text-ink truncate" title={selector}>{selector}</code>

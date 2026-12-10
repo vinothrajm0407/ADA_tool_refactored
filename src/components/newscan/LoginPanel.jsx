@@ -15,15 +15,15 @@ export function Field({ label, hint, children }) {
   );
 }
 
-/** "Site needs login" — shared by Site crawl and Page audit. `children`: extra
+/** "Site needs login" â€” shared by Site crawl and Page audit. `children`: extra
     options under the fields (the crawl's "also crawl signed out"). Spans both
     columns of the options grid once switched on, so the fields have room. */
 export default function LoginPanel({ id, login, onChange, disabled, description, children }) {
   return (
     <OptionRow
       id={id}
-      label="Site needs login"
-      hint="Sign in first, then audit as the logged-in user"
+      label="Automatic login (username and password)"
+      hint="AccessZen types the username and password for you"
       title={description}
       checked={!!login?.enabled}
       onChange={e => onChange({ ...login, enabled: e.target.checked })}
@@ -35,12 +35,12 @@ export default function LoginPanel({ id, login, onChange, disabled, description,
           <p className="text-xs text-body mt-0 mb-3">{description}</p>
           <div className="grid sm:grid-cols-2 gap-3 [&>*]:min-w-0">
             <div className="sm:col-span-2">
-              <Field label="Login page URL">
+              <Field label="Login page URL" hint="(optional: empty opens the page you scan, and the site sends you to its sign-in)">
                 <GlowInput type="url" aria-label="Login page URL" value={login.url} placeholder="https://example.com/login" disabled={disabled}
                   onChange={e => onChange({ ...login, url: e.target.value })} />
               </Field>
             </div>
-            <Field label="Username / email">
+            <Field label="Username / email" hint="(not needed if you sign in yourself)">
               <GlowInput type="text" autoComplete="off" aria-label="Login username or email" value={login.username} disabled={disabled}
                 onChange={e => onChange({ ...login, username: e.target.value })} />
             </Field>

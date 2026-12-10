@@ -94,6 +94,8 @@ def run_ada_scan(scan_url: str, metadata: dict | None = None, timeout: int = 300
                 p_count = len(axe.get("passes") or [])
                 total = v_count + p_count
                 pass_rate = round(p_count / total * 100) if total else 100
+                from services.scoring import score_violations
+                score = score_violations(axe.get("violations"))
                 violations_detail = [
                     {
                         "rule_id": v.get("id", ""),
@@ -116,9 +118,9 @@ def run_ada_scan(scan_url: str, metadata: dict | None = None, timeout: int = 300
                 pdf_sent = False
                 if has_slack_integration(user_id):
                     from backend.services.report_pdf_service import render_scan_summary
-                    pdf_bytes = render_scan_summary(scan_url, pass_rate, pass_rate, v_count, violations_detail, job_id)
+                    pdf_bytes = render_scan_summary(scan_url, score, pass_rate, v_count, violations_detail, job_id)
                     if pdf_bytes:
-                        comment = f"*ADA Accessibility Report — {scan_url}*\nScore: {pass_rate}/100 · Pass rate: {pass_rate}% · Violations: {v_count}"
+                        comment = f"*ADA Accessibility Report — {scan_url}*\nScore: {score}/100 · Pass rate: {pass_rate}% · Violations: {v_count}"
                         pdf_sent = send_report_pdf(user_id, f"executive-summary-{job_id}.pdf", pdf_bytes,
                                                     reference=job_id, initial_comment=comment)
 
@@ -127,7 +129,7 @@ def run_ada_scan(scan_url: str, metadata: dict | None = None, timeout: int = 300
                 # above wasn't successfully delivered.
                 auto_share_report(user_id, "scan_summary", {
                     "url": scan_url,
-                    "score": pass_rate,
+                    "score": score,
                     "violations": v_count,
                     "pass_rate": pass_rate,
                     "violations_detail": violations_detail,

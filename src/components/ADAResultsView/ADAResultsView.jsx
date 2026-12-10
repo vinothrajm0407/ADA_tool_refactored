@@ -8,6 +8,7 @@ import {
 } from '../../config/axeFixGuidance'
 import { formatDateTime } from '../../utils/format'
 import { trackJob } from '../../utils/jobs'
+import { nsComputeScore } from '../newscan/scanUtils'
 import IncompleteList from '../newscan/IncompleteList'
 import FixProof from '../ui/FixProof'
 import ScoreRing from '../ui/ScoreRing'
@@ -52,16 +53,6 @@ function wcagTagToMeta(tags) {
   return null
 }
 
-const SCORE_WEIGHTS = { critical: 10, serious: 5, moderate: 2, minor: 1 }
-
-function computeScore(violations) {
-  let penalty = 0
-  for (const v of violations) {
-    const w = SCORE_WEIGHTS[(v.impact || 'minor').toLowerCase()] ?? 1
-    penalty += (v.nodes?.length ?? 1) * w
-  }
-  return Math.max(0, Math.min(100, Math.round(100 - penalty)))
-}
 
 function scoreGradeInfo(score) {
   if (score >= 90) return { grade: 'A', color: 'success' }
@@ -590,7 +581,7 @@ export default function ADAResultsView({ initialResult = null, processResult = n
   const totalRules = (displayResult?.passes?.length ?? 0) + (displayResult?.violations?.length ?? 0)
   const passRate = totalRules > 0 ? Math.round((displayResult?.passes?.length / totalRules) * 100) : 0
 
-  const score = displayResult ? computeScore(violations) : null
+  const score = displayResult ? nsComputeScore(violations) : null
   const gradeInfo = score !== null ? scoreGradeInfo(score) : null
   const severityBreakdown = displayResult ? buildSeverityBreakdown(violations) : null
   const topIssues = displayResult ? buildTopIssues(violations) : []
@@ -641,7 +632,7 @@ export default function ADAResultsView({ initialResult = null, processResult = n
                   <Monitor size={14} /> View page screenshot
                 </button>
               )}
-              <label className="inline-flex items-center cursor-pointer">
+              <label className="inline-flex items-center cursor-pointer rounded-lg focus-within:ring-2 focus-within:ring-teal focus-within:ring-offset-2">
                 <span className={`${displayResult ? 'btn-secondary' : 'btn-primary'} select-none`}>
                   <Upload size={14} /> {displayResult ? 'Upload another file' : 'Choose result file'}
                 </span>

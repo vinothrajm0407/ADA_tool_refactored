@@ -37,17 +37,19 @@ export default function AssistiveTestDropdown({ scanUrl, sessionId }) {
   async function runOne(module) {
     updateSessionAssistive(sessionId, module.id, { status: 'running' });
     try {
-      const res = await apiFetch(module.endpoint, {
+      // /api/assisted/run (not the module's own endpoint) also screenshots each issue.
+      const res = await apiFetch('/api/assisted/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: scanUrl }),
+        body: JSON.stringify({ url: scanUrl, modules: [module.id] }),
       });
       const data = await res.json();
-      if (!data.ok) {
+      const raw = data.results?.[module.id];
+      if (!data.ok || !raw) {
         updateSessionAssistive(sessionId, module.id, { status: 'error', error: data.error ?? 'Test failed.' });
         return;
       }
-      const result = buildAssistiveResult(data.result ?? data, module.id, scanUrl);
+      const result = buildAssistiveResult(raw, module.id, scanUrl);
       updateSessionAssistive(sessionId, module.id, { status: 'done', result });
     } catch {
       updateSessionAssistive(sessionId, module.id, { status: 'error', error: 'Network error. Please try again.' });

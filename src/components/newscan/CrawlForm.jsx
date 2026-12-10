@@ -1,6 +1,7 @@
 import { Play, AlertTriangle, Network } from 'lucide-react';
 import { OptionRow } from './Toggle';
-import LoginPanel from './LoginPanel';
+import SiteSignIn from './SiteSignIn';
+import { FEATURES } from '../../config/appConfig';
 
 const digitsOnly = (set) => (e) => {
   const digits = e.target.value.replace(/\D/g, '');
@@ -18,8 +19,6 @@ export default function CrawlForm({
   onFullSiteChange,
   assisted,
   onAssistedChange,
-  login,
-  onLoginChange,
   notifyEmail,
   onNotifyEmailChange,
   crawlLoading,
@@ -49,6 +48,8 @@ export default function CrawlForm({
         </div>
       )}
 
+      {FEATURES.localBrowserWindow && <SiteSignIn url={crawlUrl} disabled={crawlLoading} />}
+
       <div className="grid sm:grid-cols-2 gap-2 [&>*]:min-w-0">
         <OptionRow
           id="full-site"
@@ -59,7 +60,7 @@ export default function CrawlForm({
           onChange={e => onFullSiteChange(e.target.checked)}
           disabled={crawlLoading}
         />
-        {onAssistedChange && (
+        {onAssistedChange && FEATURES.localBrowserWindow && (
           <OptionRow
             id="crawl-assisted"
             label="Use a visible browser"
@@ -116,27 +117,6 @@ export default function CrawlForm({
             className="input-base min-w-0"
           />
         </label>
-        {onLoginChange && (
-          <LoginPanel
-            id="crawl-login"
-            login={login}
-            onChange={onLoginChange}
-            disabled={crawlLoading}
-            description="Signs in once, then crawls the pages behind the login. The password is used for this crawl only and
-              is never saved. If the site asks for something only a person can do (a robot check, OTP, or
-              Google/Microsoft sign-in), a browser window opens on this computer for you to finish it. You can also
-              leave the password empty and sign in yourself in that window."
-          >
-            <label className="sm:col-span-2 flex items-start gap-2.5 cursor-pointer">
-              <input type="checkbox" className="mt-0.5 w-4 h-4 accent-teal" checked={!!login.compare} disabled={crawlLoading}
-                onChange={e => onLoginChange({ ...login, compare: e.target.checked })} />
-              <span className="text-xs">
-                <span className="font-semibold text-ink">Also crawl signed out, to compare</span>
-                <span className="block text-body mt-0.5">Runs a second crawl as a visitor at the same time, then shows each page signed out vs logged in. About twice the work for the site.</span>
-              </span>
-            </label>
-          </LoginPanel>
-        )}
       </div>
 
       {fullSite && (

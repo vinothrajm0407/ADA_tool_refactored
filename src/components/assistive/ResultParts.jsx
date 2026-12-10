@@ -1,5 +1,7 @@
 import { CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import ScoreGauge from '../ui/ScoreGauge';
+import ViolationRow from '../newscan/ViolationList';
+import { buildAssistiveViolation } from '../../utils/assistiveFixAdapter';
 
 // Shared building blocks for the four assistive result modules (AccessZen look).
 
@@ -43,13 +45,13 @@ export function ResultSummary({ title, subtitle, score, icon: Icon, accent, stat
 
 export function Section({ title, hint, badge, children, className = '' }) {
   return (
-    <section className={`card ${className}`}>
-      <div className="flex items-center gap-2 px-3 h-9">
+    <section className={`rounded-xl border border-solid border-gray-200 bg-white overflow-hidden ${className}`}>
+      <div className="flex items-center gap-2 px-4 h-11 bg-gray-50/70 border-0 border-b border-solid border-gray-200">
         <h3 className="font-heading font-semibold text-sm text-ink m-0 whitespace-nowrap">{title}</h3>
         {badge}
         {hint && <span className="text-xs text-body ml-auto truncate">{hint}</span>}
       </div>
-      <div className="px-3 pb-3">{children}</div>
+      <div className="p-4">{children}</div>
     </section>
   );
 }
@@ -87,14 +89,12 @@ export function ChecksList({ checks }) {
   );
 }
 
-const SEV = {
-  error:   { Icon: XCircle,     row: 'bg-coral/[0.06] border-coral/20', text: 'text-coral-700' },
-  warning: { Icon: AlertCircle, row: 'bg-amber/[0.07] border-amber/25', text: 'text-amber-800' },
-};
-
-export function IssueList({ issues, renderAction, title = 'Issues found' }) {
+// Issues shown as the same cards as a page scan's violations: how to fix,
+// before/after code, the affected element, a screenshot, verify steps, Auto Fix.
+// `ruleIdFor(issue)` returns the real axe rule an issue matches, if any.
+export function IssueList({ issues, testType, url, ruleIdFor, title = 'Issues found' }) {
   const errors = issues.filter((i) => i.severity === 'error').length;
-  const warnings = issues.filter((i) => i.severity === 'warning').length;
+  const warnings = issues.length - errors;
   const sorted = [...issues].sort((a, b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1));
   return (
     <Section
@@ -104,34 +104,28 @@ export function IssueList({ issues, renderAction, title = 'Issues found' }) {
         {warnings > 0 && <Pill tone="amber">{warnings} warning{warnings !== 1 ? 's' : ''}</Pill>}
       </>}
     >
-      <ul className="list-none m-0 p-0 space-y-1.5">
-        {sorted.map((issue, i) => {
-          const s = SEV[issue.severity] ?? SEV.warning;
-          const action = renderAction?.(issue);
-          return (
-            <li key={i} className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-1.5 ${s.row}`}>
-              <s.Icon size={14} className={`${s.text} flex-shrink-0`} aria-label={issue.severity === 'error' ? 'Error' : 'Warning'} />
-              <div className="min-w-0 flex-1">
-                <p className={`text-sm font-medium leading-snug m-0 ${s.text}`}>
-                  {issue.message}{issue.wcag && <WcagTag wcag={issue.wcag} className="bg-white/70" />}
-                </p>
-                {issue.detail && <p className="text-xs text-body leading-snug m-0 break-words">{issue.detail}</p>}
-                {issue.selector && <p className="text-[11px] font-mono text-body m-0 truncate" title={issue.selector}>{issue.selector}</p>}
-              </div>
-              {action && <div className="flex-shrink-0">{action}</div>}
-            </li>
-          );
-        })}
-      </ul>
+      <div className="space-y-2">
+        {sorted.map((issue, i) => (
+          <ViolationRow
+            key={i}
+            pageUrl={url}
+            violation={buildAssistiveViolation({ testType, url, ...issue, ruleId: ruleIdFor?.(issue) })}
+          />
+        ))}
+      </div>
     </Section>
   );
 }
+
+// One row of a right-hand list: number or icon, text, optional tag.
+export const SIDE_LIST = 'list-none m-0 -mx-4 -my-1 p-0 divide-y divide-gray-100 max-h-[420px] overflow-y-auto';
+export const SIDE_ROW = 'flex items-center gap-2.5 px-4 py-2 min-w-0';
 
 export function ResultLayout({ main, side }) {
   return (
     <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start">
       <div className="min-w-0 space-y-3">{main}</div>
-      {side && <div className="min-w-0 space-y-3">{side}</div>}
+      {side && <div className="min-w-0 space-y-3 lg:sticky lg:top-3">{side}</div>}
     </div>
   );
 }
@@ -167,7 +161,8 @@ export function resultIssueCount(result) {
   switch (result?.testType) {
     case 'keyboard': n = (m.failedChecks ?? (m.checks ?? []).filter((c) => !c.passed)).length; break;
     case 'color-contrast': n = m.passed ? 0 : (m.totalContrastRules ?? (m.groupedTargets ?? []).length); break;
-    case 'forms': n = (m.issues ?? []).length; break;
+    case 'forms':
+    case 'screen-reader': n = (m.issues ?? []).length; break;
     case 'page-structure': n = (m.headingIssues ?? []).length + (m.landmarkIssues ?? []).length; break;
     default: n = (result?.findings ?? []).length;
   }

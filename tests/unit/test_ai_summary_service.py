@@ -67,6 +67,7 @@ def _run(db_mock, urlopen_mock=None, ai_enabled=True, api_key="test-key") -> boo
         cfg = stack.enter_context(patch("backend.services.ai_summary_service.Config"))
         cfg.AI_SUMMARY_ENABLED = ai_enabled
         cfg.ANTHROPIC_API_KEY = api_key
+        cfg.ANTHROPIC_WORKSPACE_ID = ""
         cfg.AI_SUMMARY_MODEL = "claude-haiku-4-5-20251001"
         if urlopen_mock is not None:
             stack.enter_context(patch("urllib.request.urlopen", urlopen_mock))
@@ -178,12 +179,13 @@ class TestCollectCrawlContext:
 @pytest.mark.unit
 class TestCallClaude:
 
-    def _call(self, urlopen_mock):
+    def _call(self, urlopen_mock, workspace_id=""):
         from backend.services import ai_summary_service
         with patch("urllib.request.urlopen", urlopen_mock), \
              patch("backend.services.ai_summary_service.Config") as cfg:
             cfg.AI_SUMMARY_MODEL = "claude-haiku-4-5-20251001"
             cfg.ANTHROPIC_API_KEY = "test-key"
+            cfg.ANTHROPIC_WORKSPACE_ID = workspace_id
             return ai_summary_service._call_claude({"root_url": "https://example.com"})
 
     def test_returns_dict_on_success(self):
@@ -216,3 +218,12 @@ class TestCallClaude:
         req = urlopen.call_args[0][0]
         # urllib.request.Request stores headers as a dict
         assert req.get_header("X-api-key") == "test-key"
+
+    def test_workspace_header_only_when_configured(self):
+        body = json.dumps({"content": [{"text": json.dumps(SAMPLE_SUMMARY)}]})
+        with_ws, without_ws = _make_urlopen(body), _make_urlopen(body)
+        self._call(with_ws, workspace_id="wrkspc_123")
+        self._call(without_ws)
+        sent = with_ws.call_args[0][0]
+        assert sent.get_header("Anthropic-workspace-id") == "wrkspc_123"
+        assert without_ws.call_args[0][0].get_header("Anthropic-workspace-id") is None

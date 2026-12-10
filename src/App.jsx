@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { AppProvider, useApp } from './context/AppContext'
 import AppSidebar from './components/shell/AppSidebar'
-import AppHeader from './components/shell/AppHeader'
+import AppHeader, { pageTitles } from './components/shell/AppHeader'
 import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
@@ -29,10 +29,22 @@ import { useTheme } from './utils/theme'
 import { FEATURES } from './config/appConfig'
 
 const PUBLIC_PAGES = new Set(['landing', 'login', 'signup', 'verify-email', 'forgot-password', 'reset-password']);
+const DEFAULT_TITLE = document.title;
 
 function AppInner() {
   const { activePage, navigate, sidebarOpen, setSidebarOpen, scanHistoryId, setScanHistoryId, isAuthenticated } = useApp()
   const { dark, toggle: toggleDark } = useTheme()
+  const pageTitle = pageTitles[activePage]
+  const firstPage = useRef(true)
+
+  // SPA page changes are silent to screen readers: name the tab after the page and
+  // move focus to <main> (labelled with the page name) so the new page is announced
+  // and the next Tab starts at its content, not wherever the old focus was.
+  useEffect(() => {
+    document.title = pageTitle ? `${pageTitle} — AccessZen` : DEFAULT_TITLE
+    if (firstPage.current) { firstPage.current = false; return }
+    document.getElementById('main-content')?.focus()
+  }, [activePage, scanHistoryId, pageTitle])
 
   // Escape closes the mobile sidebar from anywhere, not just its own backdrop click.
   useEffect(() => {
@@ -97,7 +109,7 @@ function AppInner() {
         {/* Main content area */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
           <AppHeader />
-          <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto focus:outline-none">
+          <main id="main-content" tabIndex={-1} aria-label={pageTitle} className="flex-1 overflow-auto focus:outline-none">
             {activePage === 'dashboard' && <DashboardPage />}
             {activePage === 'new-scan' && <NewScanPage />}
             {activePage === 'scan-history' && scanHistoryId == null && (

@@ -1,3 +1,5 @@
+import { ASSISTIVE_GUIDANCE } from './assistiveFixGuidance'
+
 const RULE_FIX_TIPS = {
   'aria-allowed-attr': [
     'Remove ARIA attributes not supported for this element or role.',
@@ -149,7 +151,7 @@ function normalizeRuleId(ruleId) {
 }
 
 export function getRuleFixTips(ruleId) {
-  return RULE_FIX_TIPS[normalizeRuleId(ruleId)] || []
+  return RULE_FIX_TIPS[normalizeRuleId(ruleId)] || ASSISTIVE_GUIDANCE[ruleId]?.tips || []
 }
 
 export function getRuleFixExamples(ruleId) {
@@ -159,6 +161,7 @@ export function getRuleFixExamples(ruleId) {
 export function getRuleWhyMatters(ruleId, impact) {
   return (
     RULE_WHY_MATTERS[normalizeRuleId(ruleId)] ||
+    ASSISTIVE_GUIDANCE[ruleId]?.why ||
     IMPACT_WHY_FALLBACK[(impact || 'minor').toLowerCase()] ||
     IMPACT_WHY_FALLBACK.minor
   )
@@ -300,7 +303,8 @@ const RULE_CODE_PAIRS = {
 }
 
 export function getRuleCodePair(ruleId) {
-  return RULE_CODE_PAIRS[normalizeRuleId(ruleId)] || null
+  const a = ASSISTIVE_GUIDANCE[ruleId]
+  return RULE_CODE_PAIRS[normalizeRuleId(ruleId)] || (a?.before ? { before: a.before, after: a.after } : null)
 }
 
 // ─── Post-fix validation checklist ───────────────────────────────────────────
@@ -393,7 +397,7 @@ const RULE_VALIDATION_STEPS = {
 }
 
 export function getRuleValidationSteps(ruleId) {
-  return RULE_VALIDATION_STEPS[normalizeRuleId(ruleId)] || [
+  return RULE_VALIDATION_STEPS[normalizeRuleId(ruleId)] || ASSISTIVE_GUIDANCE[ruleId]?.verify || [
     'Verify the fix in a screen reader (NVDA, VoiceOver, or JAWS)',
     'Test keyboard navigation — Tab order is logical',
     'Re-run axe scan — violation is cleared',

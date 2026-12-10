@@ -1,7 +1,5 @@
 import { CheckCircle2, XCircle, Tag } from 'lucide-react';
-import { buildAssistiveViolation } from '../../utils/assistiveFixAdapter';
-import AssistiveAutoFixControl from './AssistiveAutoFixControl';
-import { ResultSummary, ResultLayout, Section, Pill, IssueList, ChecksList, AllClear, ErrorCard } from './ResultParts';
+import { ResultSummary, ResultLayout, Section, Pill, IssueList, ChecksList, AllClear, ErrorCard, SIDE_LIST, SIDE_ROW } from './ResultParts';
 
 // ─── Label method badge ───────────────────────────────────────────────────────
 
@@ -30,7 +28,7 @@ function FieldRow({ field }) {
   const methodLabel = METHOD_LABEL[field.labelMethod] ?? field.labelMethod;
 
   return (
-    <li className="flex items-start gap-2 px-1 py-1.5 border-b border-gray-100 last:border-0">
+    <li className={`${SIDE_ROW} !items-start`}>
       {field.hasLabel
         ? <CheckCircle2 size={14} className="text-sage mt-0.5 flex-shrink-0" aria-label="Labelled" />
         : <XCircle size={14} className="text-coral-700 mt-0.5 flex-shrink-0" aria-label="Not labelled" />}
@@ -46,7 +44,7 @@ function FieldRow({ field }) {
           )}
           {field.hasRequired && <span className="text-[11px] bg-teal/10 text-teal-800 px-1.5 rounded font-medium">required</span>}
           {field.hasAutocomplete && (
-            <span className="text-[11px] bg-sage/10 text-sage-700 px-1.5 rounded font-mono">autocomplete="{field.autocompleteValue}"</span>
+            <span className="text-[11px] bg-sage/10 text-sage-700 px-1.5 rounded font-medium" title={`autocomplete="${field.autocompleteValue}"`}>autocomplete</span>
           )}
           {field.needsAutocomplete && <span className="text-[11px] bg-amber/10 text-amber-800 px-1.5 rounded font-medium">needs autocomplete</span>}
         </p>
@@ -81,23 +79,8 @@ export default function FormsAccessibilityModule({ result }) {
     return <AllClear icon={Tag} title="No form inputs detected" text="This page does not appear to contain any interactive form fields." />;
   }
 
-  const renderAction = (issue) => (
-    <AssistiveAutoFixControl
-      pageUrl={url}
-      rule={buildAssistiveViolation({
-        testType, url,
-        message: issue.message, detail: issue.detail,
-        severity: issue.severity, wcag: issue.wcag, selector: issue.selector,
-        html: issue.html,
-        // "missing_label" is exactly axe's own `label` rule (a genuinely
-        // nameless input) — passing it through as the real rule id
-        // qualifies it for the free, deterministic fallback fixer
-        // instead of always costing a Gemini call.
-        ruleId: issue.type === 'missing_label' ? 'label' : undefined,
-      })}
-      node={{ html: issue.html || '' }}
-    />
-  );
+  // missing_label is exactly axe's `label` rule, which has a free built-in fixer.
+  const ruleIdFor = (issue) => (issue.type === 'missing_label' ? 'label' : undefined);
 
   return (
     <div className="space-y-3">
@@ -117,7 +100,7 @@ export default function FormsAccessibilityModule({ result }) {
       />
       <ResultLayout
         main={<>
-          {issues.length > 0 && <IssueList issues={issues} renderAction={renderAction} />}
+          {issues.length > 0 && <IssueList issues={issues} testType={testType} url={url} ruleIdFor={ruleIdFor} />}
           {checks.length > 0 && <ChecksList checks={checks} />}
           {checks.length > 0 && issues.length === 0 && totalFields > 0 && (
             <AllClear
@@ -130,9 +113,8 @@ export default function FormsAccessibilityModule({ result }) {
           <Section
             title="Field inventory"
             badge={<Pill>{fields.length} input{fields.length !== 1 ? 's' : ''}</Pill>}
-            hint="Label · required · autocomplete"
-          >
-            <ul className="list-none m-0 p-0 max-h-[420px] overflow-y-auto">
+                      >
+            <ul className={SIDE_LIST}>
               {fields.map((f, i) => <FieldRow key={i} field={f} />)}
             </ul>
           </Section>

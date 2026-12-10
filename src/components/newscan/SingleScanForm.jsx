@@ -1,6 +1,7 @@
 import { ShieldCheck, ArrowRight, AlertTriangle, Upload, Lock, Globe } from 'lucide-react';
 import { OptionRow } from './Toggle';
-import LoginPanel from './LoginPanel';
+import SiteSignIn from './SiteSignIn';
+import { FEATURES } from '../../config/appConfig';
 
 export default function SingleScanForm({
   scanUrl,
@@ -9,8 +10,6 @@ export default function SingleScanForm({
   onBestPracticesChange,
   assisted,
   onAssistedChange,
-  login,
-  onLoginChange,
   scanPhase,
   scanError,
   onStartScan,
@@ -40,6 +39,8 @@ export default function SingleScanForm({
         </div>
       )}
 
+      {FEATURES.localBrowserWindow && <SiteSignIn url={scanUrl} />}
+
       <div className="grid sm:grid-cols-2 gap-2 [&>*]:min-w-0">
         <OptionRow
           id="best-practices"
@@ -49,7 +50,7 @@ export default function SingleScanForm({
           checked={includeBestPractices}
           onChange={e => onBestPracticesChange(e.target.checked)}
         />
-        {onAssistedChange && (
+        {onAssistedChange && FEATURES.localBrowserWindow && (
           <OptionRow
             id="assisted-scan"
             label="Use a visible browser"
@@ -57,15 +58,6 @@ export default function SingleScanForm({
             title="A browser window opens on this computer. If the site asks you to verify you're human, complete it there and the scan runs on the real page."
             checked={!!assisted}
             onChange={e => onAssistedChange(e.target.checked)}
-          />
-        )}
-        {onLoginChange && (
-          <LoginPanel
-            id="scan-login"
-            login={login}
-            onChange={onLoginChange}
-            description="For a page that only shows after signing in. Signs in first, then audits this page as the
-              logged-in user. The password is used for this audit only and is never saved."
           />
         )}
       </div>

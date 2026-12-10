@@ -8,6 +8,7 @@ import DataTable from '../ui/DataTable'
 import { StatusBadge } from '../ui/StatusBadge'
 import { useApp } from '../../context/AppContext'
 import { CrawlHistoryContent } from './CrawlHistoryContent'
+import { MODULE_LABELS } from '../assistive/AssistiveResultView'
 import { ReportActions } from './ReportActions'
 
 const DEFAULT_PAGE_SIZE = 5
@@ -66,19 +67,20 @@ function StatusPill({ status }) {
       </span>
     )
   }
-  return <StatusBadge status={status === 'passed' ? 'Passed' : 'Failed'} />
+  // An assistive test that found issues ran fine: it needs fixes, not a re-run.
+  return <StatusBadge status={status === 'passed' ? 'Passed' : 'Needs review'} />
 }
 
 // "Scan type" as shown in Scan History: a page-level ADA audit, or an
 // assistive test (keyboard / contrast / page structure) — the two kinds of
 // history record this page actually has. Site-wide crawls have their own
 // tab below since a crawl groups many pages under one root URL.
-function ScanTypeCell({ kind }) {
+function ScanTypeCell({ kind, scanType }) {
   const Icon = kind === 'assistive' ? Accessibility : FileText
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-body whitespace-nowrap">
       <Icon size={13} className="flex-shrink-0 text-gray-500" />
-      {kind === 'assistive' ? 'Assistive test' : 'Page scan'}
+      {kind === 'assistive' ? (MODULE_LABELS[SCAN_TYPE_TO_MODULE[scanType]] ?? 'Assistive test') : 'Page scan'}
     </span>
   )
 }
@@ -261,7 +263,7 @@ const STATUS_FILTER_OPTIONS = [
   { value: '',          label: 'All statuses' },
   { value: 'completed', label: 'Completed' },
   { value: 'passed',    label: 'Passed' },
-  { value: 'failed',    label: 'Failed' },
+  { value: 'failed',    label: 'Needs review' },
 ]
 
 const SCAN_TYPE_FILTER_OPTIONS = [
@@ -275,6 +277,7 @@ const SCAN_TYPE_TO_MODULE = {
   contrast: 'color-contrast',
   'page-structure': 'page-structure',
   forms: 'forms',
+  'screen-reader': 'screen-reader',
 }
 
 function normalizeAdaItem(item) {
@@ -283,7 +286,7 @@ function normalizeAdaItem(item) {
     kind: 'ada',
     url: item.url,
     idLabel: item.id,
-    score: item.passRate,
+    score: item.score ?? item.passRate,
     issues: item.violations,
     status: 'completed',
     timestamp: item.timestamp,
@@ -507,7 +510,7 @@ function AllScansTab({ onScanClick, controlsSlot }) {
                       </td>
                       <td className="whitespace-nowrap"><PassRateBadge value={item.score} /></td>
                       <td className="whitespace-nowrap text-ink">{item.issues ?? '—'}</td>
-                      <td className="whitespace-nowrap"><ScanTypeCell kind={item.kind} /></td>
+                      <td className="whitespace-nowrap"><ScanTypeCell kind={item.kind} scanType={item.raw.scan_type} /></td>
                       <td className="whitespace-nowrap">
                         <div className="flex flex-col gap-0.5 items-start">
                           <StatusPill status={item.status} />

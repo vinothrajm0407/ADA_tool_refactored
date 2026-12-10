@@ -6,7 +6,7 @@ import { apiFetch } from '../../utils/api';
 // side: one signed out, one logged in. This panel lines their pages up.
 
 const isFailed = (p) => /fail|error/i.test(p?.status || '');
-const score = (p) => (p && !isFailed(p) && p.pass_rate != null ? Math.round(p.pass_rate) : null);
+const score = (p) => (p && !isFailed(p) && (p.score ?? p.pass_rate) != null ? Math.round(p.score ?? p.pass_rate) : null);
 const issues = (p) => (p && !isFailed(p) && typeof p.violations === 'number' ? p.violations : null);
 
 function pathOf(url = '') {

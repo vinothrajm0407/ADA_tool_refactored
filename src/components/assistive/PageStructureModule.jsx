@@ -1,7 +1,5 @@
 import { AlignLeft } from 'lucide-react';
-import { buildAssistiveViolation } from '../../utils/assistiveFixAdapter';
-import AssistiveAutoFixControl from './AssistiveAutoFixControl';
-import { ResultSummary, ResultLayout, Section, IssueList, ChecksList, AllClear, ErrorCard } from './ResultParts';
+import { ResultSummary, ResultLayout, Section, IssueList, ChecksList, AllClear, ErrorCard, SIDE_LIST, SIDE_ROW } from './ResultParts';
 
 // ─── Heading tree ─────────────────────────────────────────────────────────────
 
@@ -18,7 +16,7 @@ const LEVEL_COLORS = {
 function HeadingRow({ heading }) {
   const color = LEVEL_COLORS[heading.level] ?? LEVEL_COLORS[6];
   return (
-    <li className="flex items-center gap-2 h-7" style={{ paddingLeft: INDENT[heading.level] ?? 70 }}>
+    <li className={`${SIDE_ROW} !py-1.5`} style={{ paddingLeft: 16 + (INDENT[heading.level] ?? 70) }}>
       <span className={`shrink-0 inline-flex items-center px-1.5 rounded text-[11px] font-bold ${color}`}>H{heading.level}</span>
       <span className="text-sm text-ink leading-snug truncate flex-1" title={heading.text}>
         {heading.text || <em className="text-body">(empty)</em>}
@@ -72,32 +70,12 @@ export default function PageStructureModule({ result }) {
 
   if (errors.length > 0 && checks.length === 0) return <ErrorCard message={errors[0]} />;
 
-  const renderAction = (issue) => (
-    <AssistiveAutoFixControl
-      pageUrl={url}
-      rule={buildAssistiveViolation({
-        testType, url,
-        message: issue.message, detail: issue.detail, severity: issue.severity,
-        html: issue.html,
-        // "skipped_level"/"no_h1" map to a real axe rule with a free,
-        // deterministic fallback fixer (see RULES_WITH_FALLBACK in
-        // auto_fix_service.py) — "skipped_level" carries the exact
-        // heading to shift down a level, "no_h1" needs no element at all
-        // since that fixer inserts a new <h1> from the scanned page's own
-        // URL alone. "unlabelled_navs" has no deterministic fixer, but
-        // giving it axe's own real rule id (landmark-unique) instead of a
-        // generic slug is what lets verify_page_wide_fix check the right
-        // condition afterward (unique nav labels) instead of falling
-        // back to a free-text guess that can collide with an unrelated
-        // issue's wording (see auto_fix_service.py:verify_page_wide_fix).
-        ruleId: issue.type === 'skipped_level' ? 'heading-order'
-              : issue.type === 'no_h1' ? 'page-has-heading-one'
-              : issue.type === 'unlabelled_navs' ? 'landmark-unique'
-              : undefined,
-      })}
-      node={{ html: issue.html || '' }}
-    />
-  );
+  // Real axe rule ids: built-in fixers for heading-order / page-has-heading-one,
+  // and verify_page_wide_fix (auto_fix_service.py) checks the right condition.
+  const ruleIdFor = (issue) => ({
+    skipped_level: 'heading-order', no_h1: 'page-has-heading-one',
+    unlabelled_navs: 'landmark-unique', no_main: 'landmark-one-main',
+  })[issue.type];
 
   return (
     <div className="space-y-3">
@@ -115,7 +93,7 @@ export default function PageStructureModule({ result }) {
       />
       <ResultLayout
         main={<>
-          {allIssues.length > 0 && <IssueList issues={allIssues} renderAction={renderAction} />}
+          {allIssues.length > 0 && <IssueList issues={allIssues} testType={testType} url={url} ruleIdFor={ruleIdFor} />}
           {checks.length > 0 && <ChecksList checks={checks} />}
           {checks.length > 0 && allIssues.length === 0 && (
             <AllClear title="Page structure looks good" text="Heading hierarchy is logical and key landmark regions are present." />
@@ -124,7 +102,7 @@ export default function PageStructureModule({ result }) {
         side={(headings.length > 0 || landmarks.length > 0) && <>
           {headings.length > 0 && (
             <Section title="Heading tree" hint={`${headings.length} heading${headings.length !== 1 ? 's' : ''}`}>
-              <ul className="list-none m-0 p-0 max-h-80 overflow-y-auto">
+              <ul className={SIDE_LIST}>
                 {headings.map((h, i) => <HeadingRow key={i} heading={h} />)}
               </ul>
             </Section>

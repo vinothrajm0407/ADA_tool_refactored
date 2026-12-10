@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
 import './styles/theme-dark.css'
+import { installModalFocusTrap } from './utils/modalFocusTrap'
+
+installModalFocusTrap()
 
 // Apply saved (or system) theme before first paint to avoid flash
 try {

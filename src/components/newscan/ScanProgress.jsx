@@ -66,12 +66,16 @@ function ScanStage({ url }) {
   );
 }
 
-export default function ScanProgress({ url, bare = false }) {
-  const [elapsed, setElapsed] = useState(0);
+// startedAt (ms): when the audit began, so leaving the page and coming back
+// keeps counting instead of restarting at 0:01.
+export default function ScanProgress({ url, bare = false, startedAt }) {
+  const [now, setNow] = useState(Date.now);
+  const [mountedAt] = useState(Date.now);
   useEffect(() => {
-    const iv = setInterval(() => setElapsed(e => e + 1), 1000);
+    const iv = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(iv);
   }, []);
+  const elapsed = Math.max(0, Math.floor((now - (startedAt ?? mountedAt)) / 1000));
   const current = STAGES.findIndex(s => elapsed < s.until);
   const tip = TIPS[Math.floor(elapsed / 8) % TIPS.length];
 

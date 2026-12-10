@@ -20,6 +20,9 @@ import {
   LockOpen,
   Wand2,
   ExternalLink,
+  Clock,
+  XCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { useAutoFixSupport, autoFixUnavailableReason } from '../utils/autoFixSupport';
 import { coveredFix, remainingFixable } from '../utils/fixState';
@@ -36,6 +39,7 @@ import CrawlAISummaryPanel from '../components/crawl/CrawlAISummaryPanel';
 import PageTrendsPanel from '../components/crawl/PageTrendsPanel';
 import LoginComparePanel from '../components/crawl/LoginComparePanel';
 import ScoreRing from '../components/ui/ScoreRing';
+import { nsScoreGradeInfo } from '../components/newscan/scanUtils';
 
 
 // 70+ passes, 50+ fair: the same bands as Audit History and the dashboard.
@@ -95,10 +99,13 @@ function SectionCompare({ pages, active, onPick, finished }) {
   );
 }
 
+// Same grade letters as a page scan (nsScoreGradeInfo), with crawl-wide advice.
 function verdictFor(score) {
-  return score >= 70 ? { label: 'Good', text: 'Most pages pass. Keep an eye on new pages.' }
-    : score >= 50 ? { label: 'Fair', text: 'Some pages have real barriers. Start with the worst ones.' }
-    : { label: 'Needs work', text: 'Many pages fail. Start with the pages listed under "Fix these first".' };
+  const { grade } = nsScoreGradeInfo(score);
+  const text = grade <= 'B' ? 'Most pages pass. Keep an eye on new pages.'
+    : grade <= 'D' ? 'Some pages have real barriers. Start with the worst ones.'
+    : 'Many pages fail. Start with the pages listed under "Fix these first".';
+  return { label: `Grade ${grade}`, text };
 }
 
 function StatTile({ value, label, sub, tone = 'text-ink' }) {
@@ -319,22 +326,50 @@ function FilterPill({ label, active, onClick }) {
 
 // Task 5: Top Violating Pages — clickable ranked table replacing the old bar chart
 // One page's fix status on its row: merged, waiting for approval, failed.
+const STATUS_PILL = 'inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold whitespace-nowrap';
+
 function RowFixStatus({ fixes }) {
   const all = Object.values(fixes || {});
   const merged = all.filter((f) => f.pr_state === 'merged').length;
   const open = [...new Set(all.filter((f) => coveredFix(f) && f.pr_state === 'open').map((f) => f.pr_url))];
   const failed = all.filter((f) => f.status === 'failed' && !f.pr_url).length;
   if (!merged && !open.length && !failed) return null;
+  const prNo = (u) => u.split('/').pop();
+  const waiting = 'bg-amber/10 text-amber-800 hover:bg-amber/20';
   return (
-    <span className="text-[11px] flex flex-wrap gap-x-2.5 justify-end">
-      {merged > 0 && <span className="text-sage-700 font-semibold">✓ {merged} merged</span>}
-      {open.map((u) => (
-        <a key={u} href={u} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-          className="text-amber-800 font-semibold hover:underline inline-flex items-center gap-0.5" title="Waiting for an Approver in Fix History">
-          ⏳ PR #{u.split('/').pop()} waiting approval <ExternalLink size={9} />
+    <span className="flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+      {merged > 0 && (
+        <span className={`${STATUS_PILL} bg-sage/10 text-sage-700`}><CheckCircle size={12} aria-hidden="true" /> {merged} merged</span>
+      )}
+      {open.length === 1 && (
+        <a href={open[0]} target="_blank" rel="noopener noreferrer" title="Waiting for an Approver in Fix History"
+          className={`${STATUS_PILL} ${waiting} no-underline`}>
+          <Clock size={12} aria-hidden="true" /> PR #{prNo(open[0])} waiting <ExternalLink size={10} aria-hidden="true" />
         </a>
-      ))}
-      {failed > 0 && <span className="text-coral-700 font-semibold" title="Open the page to see why">✗ {failed} failed</span>}
+      )}
+      {open.length > 1 && (
+        <details className="relative">
+          <summary className={`${STATUS_PILL} ${waiting} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
+            title="Waiting for an Approver in Fix History">
+            <Clock size={12} aria-hidden="true" /> {open.length} PRs waiting <ChevronDown size={11} aria-hidden="true" />
+          </summary>
+          <ul className="absolute right-0 top-7 z-20 m-0 p-1 list-none min-w-[170px] rounded-lg border border-solid border-gray-200 bg-white shadow-pop">
+            {open.map((u) => (
+              <li key={u}>
+                <a href={u} target="_blank" rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2 px-2 h-8 rounded-md text-xs font-medium text-ink no-underline hover:bg-gray-50">
+                  PR #{prNo(u)} <span className="inline-flex items-center gap-1 text-[11px] text-amber-800">waiting <ExternalLink size={10} aria-hidden="true" /></span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {failed > 0 && (
+        <span className={`${STATUS_PILL} bg-coral/10 text-coral-700`} title="Open the page to see why">
+          <XCircle size={12} aria-hidden="true" /> {failed} failed
+        </span>
+      )}
     </span>
   );
 }
@@ -414,7 +449,7 @@ function TopViolatingTable({ pages, onRowClick, crawlId, support, onFixed }) {
             <ChevronRight size={14} className="text-gray-500 flex-shrink-0" aria-hidden="true" />
           </button>
           {/* fixed-width column so status and buttons line up row to row */}
-          <div className="w-[230px] shrink-0 flex flex-col items-end gap-1 py-1.5">
+          <div className="w-[320px] shrink-0 flex items-center justify-end gap-2 py-2">
             {s && <RowFixStatus fixes={s.fixes} />}
             {s && p._page?.id != null && (
               <PageFixButton crawlId={crawlId} page={p._page} summary={s} support={support} onDone={onFixed} />
@@ -450,6 +485,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
   const [polling, setPolling] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [drawerViolations, setDrawerViolations] = useState(null);
+  const [drawerAssistive, setDrawerAssistive] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [reCrawlPassword, setReCrawlPassword] = useState(null); // null = prompt closed
@@ -547,6 +583,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
   async function handleRowClick(page) {
     setSelectedRow(page);
     setDrawerViolations(null);
+    setDrawerAssistive(null);
     setDrawerLoading(true);
 
     // Crawled pages keep their own stored result (scan_history_id is empty for them).
@@ -556,6 +593,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
         const data = await res.json();
         const violations = data.ok && data.result?.axeResult?.violations;
         setDrawerViolations(Array.isArray(violations) ? violations : []);
+        setDrawerAssistive(data.ok ? data.result?.assistive ?? null : null);
       } catch {
         setDrawerViolations([]);
       }
@@ -617,7 +655,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
             assisted: job.assisted,
             compareSignedOut: !!job.pair,
             login: {
-              url: job.login.url, username: job.login.username, password,
+              url: job.login.from_page ? "" : job.login.url, username: job.login.username, password,
               usernameSelector: job.login.username_selector, passwordSelector: job.login.password_selector,
             },
           }),
@@ -790,7 +828,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
 
   const ringColor = scoreHex(avgScore);
   const statusChip = isActive
-    ? { cls: 'bg-teal/10 text-teal-800', icon: <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />, text: 'Crawling…' }
+    ? { cls: 'bg-teal/10 text-teal-800', icon: <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />, text: job?.status === 'pending' ? 'Queued…' : 'Crawling…' }
     : isComplete
       ? { cls: 'bg-sage/10 text-sage-700', icon: <CheckCircle className="w-3 h-3" aria-hidden="true" />, text: 'Crawl complete' }
       : { cls: 'bg-amber/10 text-amber-800', icon: <AlertTriangle className="w-3 h-3" aria-hidden="true" />, text: `Crawl ${job?.status ?? 'ended'}` };
@@ -832,13 +870,15 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
               {isActive ? (
                 <div className="mt-1.5">
                   <div className="flex items-center justify-between text-xs font-semibold text-ink">
-                    <span>Crawl in progress</span><span className="tabular-nums">{progressPct}%</span>
+                    <span>{job?.status === 'pending' ? 'Waiting for your other crawl to finish' : 'Crawl in progress'}</span><span className="tabular-nums">{progressPct}%</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden mt-1" role="progressbar" aria-label="Crawl progress" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
                     <div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${progressPct}%` }} />
                   </div>
                   <p className="text-xs text-body mt-1 mb-0">
-                    Discovered {job?.total_discovered ?? 0} · Scanned {job?.total_scanned ?? 0} · Failed {job?.total_failed ?? 0}. Results update as pages finish.
+                    Discovered {job?.total_discovered ?? 0} · Scanned {job?.total_scanned ?? 0} · Failed {job?.total_failed ?? 0}. {job?.status === 'pending'
+                      ? 'Crawls run one at a time; this one starts on its own.'
+                      : 'Results update as pages finish.'}
                   </p>
                 </div>
               ) : totalPages > 0 && (
@@ -1162,6 +1202,7 @@ export default function CrawlResultsPage({ crawlId: crawlIdProp, onStatusChange,
             violationCount: selectedRow._violations,
             violations: drawerViolations,
             violationsLoading: drawerLoading,
+            assistive: drawerAssistive,
             status: selectedRow._status,
             scanHistoryId: selectedRow.scan_history_id,
             fixes: summary[selectedRow.url]?.fixes,

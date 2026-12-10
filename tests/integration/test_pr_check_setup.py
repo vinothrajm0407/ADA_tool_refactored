@@ -95,11 +95,6 @@ def test_refused_secret_revokes_key(client, db_mock, authed_headers):
     assert not any(p.endswith("/git/refs") for _, p, _ in calls)   # no branch / PR made
 
 
-def test_azure_not_supported_yet(client, db_mock, authed_headers):
-    db_mock.get_repo_link.return_value = {**LINK, "provider": "azure"}
-    assert client.post("/api/repo-links/3/pr-check", headers=authed_headers).status_code == 400
-
-
 def test_workflow_already_on_main_opens_no_pr(client, db_mock, authed_headers):
     from config import Config
     yaml = setup.workflow_yaml(Config.APP_BASE_URL.rstrip("/"), LINK["site_url"])
@@ -193,3 +188,17 @@ def test_gitlab_already_on(client, db_mock, authed_headers):
         data = client.post("/api/repo-links/3/pr-check", headers=authed_headers).get_json()
     assert data["already_on"]
     db_mock.create_api_key.assert_not_called()
+
+
+def test_azure_gets_pipeline_file_key_and_steps(client, db_mock, authed_headers):
+    import yaml
+    db_mock.get_repo_link.return_value = {**LINK, "provider": "azure",
+                                          "repo_url": "https://dev.azure.com/acme/Web%20Site/_git/shop"}
+    db_mock.create_api_key.return_value = {"id": 9, "key": "ada_live_key"}
+    res = client.post("/api/repo-links/3/pr-check", headers=authed_headers)
+    data = res.get_json()
+    assert res.status_code == 200 and data["manual"] and data["api_key"] == "ada_live_key"
+    pipeline = yaml.safe_load(data["yaml"])
+    assert pipeline["trigger"] == "none" and pipeline["variables"]["ADA_BASELINE_URLS"] == LINK["site_url"]
+    assert pipeline["steps"][0]["env"]["ADA_API_KEY"] == "$(ADA_API_KEY)"
+    assert len(data["steps"]) == 5

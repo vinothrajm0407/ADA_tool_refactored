@@ -12,7 +12,7 @@ import './NewScanPage.css'; // ScanProgress loader styles
 // axe rule tag each module roughly corresponds to, so "needs review" history
 // items can be attributed to the module that most likely flagged them —
 // approximate, but grounded in each module's real endpoint/description.
-const SCAN_TYPE_TO_MODULE_ID = { keyboard: 'keyboard', contrast: 'color-contrast', 'page-structure': 'page-structure', forms: 'forms' };
+const SCAN_TYPE_TO_MODULE_ID = { keyboard: 'keyboard', contrast: 'color-contrast', 'page-structure': 'page-structure', forms: 'forms', 'screen-reader': 'screen-reader' };
 
 function timeAgo(ts) {
   const mins = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));

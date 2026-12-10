@@ -601,6 +601,7 @@ _ASSISTIVE_MODULE_LABELS = {
     "contrast": "Color Contrast",
     "page-structure": "Page Structure",
     "forms": "Forms Accessibility",
+    "screen-reader": "Screen Reader Readiness",
 }
 
 

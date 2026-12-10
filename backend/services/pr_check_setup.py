@@ -99,6 +99,41 @@ pipelines:
 """
 
 
+def azure_yaml(api_url: str, site_url: str) -> str:
+    """Azure Repos ignores a pipeline's `pr:` trigger: the check runs on pull requests
+    through a Build Validation branch policy, set up by hand (AZURE_STEPS)."""
+    return f"""{HEADER} — "Stop new problems": fails only on accessibility issues a pull request adds.
+trigger: none
+pool:
+  vmImage: ubuntu-latest
+variables:
+  ADA_API_URL: "{api_url}"
+  # Pages to check (comma separated): change to where this PR's version runs (preview / staging).
+  # While it points at the live site the check passes — nothing is "new".
+  ADA_URLS: "{site_url}"
+  # The live site: issues already there are listed but don't block.
+  ADA_BASELINE_URLS: "{site_url}"
+  ADA_FAIL_ON: serious
+steps:
+  - script: |
+      {_FETCH}
+      python3 ada_pr_review.py
+    displayName: ADA accessibility check
+    env:
+      ADA_API_KEY: $({SECRET})
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+"""
+
+
+AZURE_STEPS = [
+    "Add the file below to the repo's default branch as azure-pipelines.yml.",
+    "Pipelines → New pipeline → Azure Repos Git → this repo → Existing YAML file → azure-pipelines.yml → Save (don't run).",
+    f"Edit the pipeline → Variables → New variable: name {SECRET}, value = the API key below, tick \"Keep this value secret\" → Save.",
+    "Project settings → Repositories → this repo → Security → \"<Project> Build Service\" → Contribute to pull requests: Allow (lets the check comment).",
+    "Repos → Branches → default branch → … → Branch policies → Build Validation → + → pick this pipeline → Save.",
+]
+
+
 def ci_yaml(link: dict, api_url: str) -> str:
     make = {"gitlab": gitlab_ci_yaml, "bitbucket": bitbucket_yaml}.get(link["provider"], workflow_yaml)
     return make(api_url, link["site_url"])

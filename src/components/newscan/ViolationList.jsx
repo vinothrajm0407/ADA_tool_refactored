@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Shield, Users, Clock, ExternalLink, Wand2, Loader2, CheckCircle2, XCircle, GitBranch, Info, Check, Copy, X, ChevronDown } from 'lucide-react';
 import {
   getRuleFixTips, getRuleWhyMatters,
@@ -21,6 +21,17 @@ const SMALL_BTN_IDLE = 'border-gray-300 bg-white text-ink hover:border-teal hove
 const SMALL_BTN_DONE = 'border-sage text-sage-700 bg-sage/10';
 const COMPACT_FIX_BTN = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-teal text-white hover:bg-teal/90 transition-colors flex-shrink-0';
 const MANUAL_CHIP = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium text-gray-500 bg-gray-100 flex-shrink-0';
+
+// Fix state lives in the scan session (survives navigating away). Cards shown
+// outside a scan session (Assistive Testing) keep it in their ViolationRow instead.
+const LocalFixState = createContext(null);
+function useFixState(sessionId, key, idle) {
+  const { scanSessions, updateSessionAutoFix } = useApp();
+  const local = useContext(LocalFixState);
+  const session = sessionId && scanSessions.find(s => s.id === sessionId);
+  if (session || !local) return [session?.autoFixState?.[key] || idle, v => updateSessionAutoFix(sessionId, key, v)];
+  return [local.state[key] || idle, v => local.set(prev => ({ ...prev, [key]: v }))];
+}
 
 function StepList({ steps }) {
   return (
@@ -60,16 +71,14 @@ function AutoFixProgress({ label = 'Running Auto Fix…' }) {
 // fetch's result still lands — and the finished state is still there — even if
 // the user navigates away and back while it's running.
 function AutoFixControl({ pageUrl, rule, node, sessionId, compact }) {
-  const { scanSessions, updateSessionAutoFix } = useApp();
   const fixKey = nsAutoFixKey(rule.id, node?.html);
-  const session = scanSessions.find(s => s.id === sessionId);
-  const fix = session?.autoFixState?.[fixKey] || { status: 'idle', result: null };
+  const [fix, setFix] = useFixState(sessionId, fixKey, { status: 'idle', result: null });
   const unavailable = autoFixUnavailableReason(useAutoFixSupport(), rule.id, Boolean(node?.html));
 
   if (!pageUrl) return null;
 
   async function handleAutoFix() {
-    updateSessionAutoFix(sessionId, fixKey, { status: 'running', result: null });
+    setFix({ status: 'running', result: null });
     let result;
     try {
       const data = await trackJob(`Fix: ${getRuleTitle(rule.id, rule.help)}`, apiFetch('/api/auto-fix', {
@@ -81,7 +90,7 @@ function AutoFixControl({ pageUrl, rule, node, sessionId, compact }) {
     } catch {
       result = { status: 'failed', error: 'Could not reach the server', steps: [] };
     }
-    updateSessionAutoFix(sessionId, fixKey, { status: 'done', result });
+    setFix({ status: 'done', result });
   }
 
   // Compact form: a one-line trigger/status for the collapsed row header, so
@@ -94,7 +103,7 @@ function AutoFixControl({ pageUrl, rule, node, sessionId, compact }) {
     if (fix.status === 'idle') {
       return (
         <button type="button" onClick={(e) => { e.stopPropagation(); handleAutoFix(); }} className={COMPACT_FIX_BTN}>
-          <Wand2 size={11} /> Fix
+          <Wand2 size={11} /> Auto Fix
         </button>
       );
     }
@@ -184,11 +193,22 @@ function AutoFixControl({ pageUrl, rule, node, sessionId, compact }) {
 // violation with many nodes doesn't need N separate clicks — or N separate
 // PRs. State lives in AppContext (see AutoFixControl above), so progress is
 // still there if the user navigates away and back while it's running.
+// Result of "Fix all elements": green only when every element was fixed.
+function FixAllOutcome({ fixed, total, className = '' }) {
+  const [tone, Icon, text] = fixed === 0
+    ? ['text-coral-700', XCircle, total === 1 ? 'Fix failed' : `Fix failed (0/${total})`]
+    : fixed < total
+      ? ['text-amber-800', Info, `${fixed}/${total} fixed, ${total - fixed} failed`]
+      : ['text-sage-700', CheckCircle2, `${fixed}/${total} fixed`];
+  return (
+    <span className={`inline-flex items-center gap-1 font-semibold ${tone} ${className}`}>
+      <Icon size={13} aria-hidden="true" /> {text}
+    </span>
+  );
+}
+
 function FixAllControl({ pageUrl, rule, nodes, sessionId, compact }) {
-  const { scanSessions, updateSessionAutoFix } = useApp();
-  const fixAllKey = `fixall::${rule.id}`;
-  const session = scanSessions.find(s => s.id === sessionId);
-  const fixAll = session?.autoFixState?.[fixAllKey] || { status: 'idle', results: [] };
+  const [fixAll, setFixAll] = useFixState(sessionId, `fixall::${rule.id}`, { status: 'idle', results: [] });
   const [expandedIdx, setExpandedIdx] = useState(null);
   const unavailable = autoFixUnavailableReason(useAutoFixSupport(), rule.id, nodes.some(n => n?.html));
 
@@ -200,7 +220,7 @@ function FixAllControl({ pageUrl, rule, nodes, sessionId, compact }) {
   async function retryOne(i) {
     const next = [...fixAll.results];
     next[i] = { status: 'running' };
-    updateSessionAutoFix(sessionId, fixAllKey, { status: 'running', results: [...next] });
+    setFixAll({ status: 'running', results: [...next] });
     try {
       const res = await apiFetch('/api/auto-fix', {
         method: 'POST',
@@ -212,11 +232,11 @@ function FixAllControl({ pageUrl, rule, nodes, sessionId, compact }) {
     } catch {
       next[i] = { status: 'failed', error: 'Could not reach the server' };
     }
-    updateSessionAutoFix(sessionId, fixAllKey, { status: 'done', results: [...next] });
+    setFixAll({ status: 'done', results: [...next] });
   }
 
   async function handleFixAll() {
-    updateSessionAutoFix(sessionId, fixAllKey, { status: 'running', results: nodes.map(() => ({ status: 'running' })) });
+    setFixAll({ status: 'running', results: nodes.map(() => ({ status: 'running' })) });
     let batch;
     try {
       const data = await trackJob(`Fix ${nodes.length}: ${getRuleTitle(rule.id, rule.help)}`, apiFetch('/api/auto-fix-batch', {
@@ -237,7 +257,7 @@ function FixAllControl({ pageUrl, rule, nodes, sessionId, compact }) {
       if (r.status === 'already_fixed') return { ...shared, status: 'already_fixed', file_path: r.file_path, line_no: r.line_no };
       return { status: 'failed', error: r.error };
     });
-    updateSessionAutoFix(sessionId, fixAllKey, { status: 'done', results: next });
+    setFixAll({ status: 'done', results: next });
   }
 
   // Compact form for the collapsed row header — see AutoFixControl's compact
@@ -260,9 +280,7 @@ function FixAllControl({ pageUrl, rule, nodes, sessionId, compact }) {
         <Loader2 size={12} className="animate-spin" /> Fixing…
       </span>
     ) : (
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sage-700 flex-shrink-0">
-        <CheckCircle2 size={13} /> {verifiedCount}/{nodes.length} fixed
-      </span>
+      <FixAllOutcome fixed={verifiedCount} total={nodes.length} className="text-[11px] flex-shrink-0" />
     );
   }
 
@@ -289,7 +307,7 @@ function FixAllControl({ pageUrl, rule, nodes, sessionId, compact }) {
     <div className="flex flex-col gap-1.5 w-full">
       {fixAll.status === 'running'
         ? <AutoFixProgress label={`Fixing ${nodes.length} elements…`} />
-        : <span className="text-xs font-semibold text-teal">{verifiedCount} of {nodes.length} fixed</span>}
+        : <FixAllOutcome fixed={verifiedCount} total={nodes.length} className="text-xs" />}
       <div className="flex flex-wrap gap-1.5">
         {results.map((r, i) => {
           const hasDetail = r.status === 'verified' || r.status === 'already_fixed' || r.status === 'failed';
@@ -631,6 +649,7 @@ const IMPACT_CONFIG = {
 export default function ViolationRow({ violation, pageUrl, sessionId }) {
   const [expanded, setExpanded] = useState(false);
   const [screenshotOpen, setScreenshotOpen] = useState(false);
+  const [localFix, setLocalFix] = useState({});
   const rowRef = useRef(null);
 
   // "How to fix" in the Fix all bar: open this issue and bring it into view.
@@ -654,6 +673,7 @@ export default function ViolationRow({ violation, pageUrl, sessionId }) {
   const who = getRuleWho(violation.id);
 
   return (
+    <LocalFixState.Provider value={{ state: localFix, set: setLocalFix }}>
     <div ref={rowRef} className="border border-solid border-gray-200 rounded-xl overflow-hidden bg-white hover:border-teal/40 hover:shadow-soft transition-all">
 
       {/* Header (always visible) — two sibling buttons, not nested: the left
@@ -668,8 +688,9 @@ export default function ViolationRow({ violation, pageUrl, sessionId }) {
         >
           <span className={`mt-[7px] w-2 h-2 rounded-full flex-shrink-0 ${impactConfig.dot}`} />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-ink leading-snug m-0">{getRuleTitle(violation.id, violation.help || violation.description)}</p>
-            {who && <p className="text-xs text-body mt-0.5 mb-0">{who}</p>}
+            <p className="text-sm font-semibold text-ink leading-snug m-0">{violation.title || getRuleTitle(violation.id, violation.help || violation.description)}</p>
+            {violation.detail && <p className="text-xs text-body mt-0.5 mb-0 break-words">{violation.detail}</p>}
+            {who && !violation.detail && <p className="text-xs text-body mt-0.5 mb-0">{who}</p>}
             <div className="flex items-center gap-x-1.5 gap-y-0.5 flex-wrap mt-1">
               <span className={`inline-flex items-center text-[11px] font-semibold uppercase tracking-wide px-1.5 rounded ${impactConfig.badge}`}>{impact}</span>
               {wcag && (
@@ -680,7 +701,7 @@ export default function ViolationRow({ violation, pageUrl, sessionId }) {
                   effort === 'Quick' ? 'bg-sage/10 text-sage-700' : effort === 'Moderate' ? 'bg-amber/10 text-amber-800' : 'bg-coral/10 text-coral-700'
                 }`}>{effort} fix</span>
               )}
-              <span className="text-[11px] font-mono text-body" title={violation.help}>{violation.id}</span>
+              {!violation.title && <span className="text-[11px] font-mono text-body" title={violation.help}>{violation.id}</span>}
             </div>
           </div>
         </button>
@@ -700,7 +721,7 @@ export default function ViolationRow({ violation, pageUrl, sessionId }) {
             className="flex items-center gap-1.5 text-body hover:text-ink"
           >
             <span className="text-xs whitespace-nowrap">
-              {nodes.length} element{nodes.length !== 1 ? 's' : ''}
+              {nodes.length ? `${nodes.length} element${nodes.length !== 1 ? 's' : ''}` : 'How to fix'}
             </span>
             <ChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
           </button>
@@ -720,10 +741,11 @@ export default function ViolationRow({ violation, pageUrl, sessionId }) {
       {screenshotOpen && hasScreenshot && (
         <ScreenshotModal
           src={`data:${screenshotType};base64,${violation.screenshot.trim()}`}
-          title={`${violation.id || 'Violation'} – screenshot`}
+          title={`${violation.title || violation.id || 'Violation'} – screenshot`}
           onClose={() => setScreenshotOpen(false)}
         />
       )}
     </div>
+    </LocalFixState.Provider>
   );
 }

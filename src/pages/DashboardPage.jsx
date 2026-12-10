@@ -260,7 +260,7 @@ export default function DashboardPage() {
     .slice(0, 5);
 
 
-  const getStatusValue = (item) => (item.passRate ?? 0) >= 70 ? 'Passed' : 'Needs review';
+  const getStatusValue = (item) => (item.score ?? item.passRate ?? 0) >= 70 ? 'Passed' : 'Needs review';
 
   /* ── derived display values ── */
   const verdict = scoreVerdict(avgPassRate);
@@ -486,7 +486,7 @@ export default function DashboardPage() {
                       <tr key={item.id}>
                         <td className="font-medium max-w-[220px] truncate" title={item.url}>{formatUrl(item.url ?? '')}</td>
                         <td>
-                          <span className={`text-xs font-bold px-2 py-0.5 rounded-md tabular-nums ${scorePill(item.passRate)}`}>{item.passRate ?? '—'}</span>
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-md tabular-nums ${scorePill(item.score ?? item.passRate)}`}>{item.score ?? item.passRate ?? '—'}</span>
                         </td>
                         <td className="text-body tabular-nums">{item.violations ?? 0}</td>
                         <td><StatusBadge status={getStatusValue(item)} /></td>

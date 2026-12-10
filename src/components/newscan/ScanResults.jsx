@@ -2,13 +2,12 @@ import { apiFetch } from '../../utils/api';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   CheckCircle, AlertTriangle, RotateCcw, Monitor, Search, History, Loader2, AlertCircle, X, ChevronDown,
-  ArrowRight, Flame, TrendingUp, TrendingDown, Minus, Layers,
+  ArrowRight, Flame, TrendingUp, TrendingDown, Minus,
 } from 'lucide-react';
 import ViolationRow from './ViolationList';
 import FixPageBar from './FixPageBar';
 import IncompleteList from './IncompleteList';
 import ScreenshotModal from './ScreenshotModal';
-import AssistiveTestDropdown from './AssistiveTestDropdown';
 import AssistiveResultView, { MODULE_LABELS } from '../assistive/AssistiveResultView';
 import {
   nsComputeScore, nsScoreGradeInfo, nsScoreMessage,
@@ -39,7 +38,7 @@ const SEV_HINT = {
   minor: 'Small annoyances',
 };
 
-// Inline results for tests started from AssistiveTestDropdown — one collapsible
+// Inline results for assistive tests — one collapsible
 // card per module that's running/finished/errored, right on the scan results view.
 function AssistiveResultsPanel({ sessionId }) {
   const { scanSessions, updateSessionAssistive } = useApp();
@@ -649,12 +648,6 @@ export default function ScanResults({ violations, passes, incomplete = [], scanR
             <HelperCard icon={Monitor} title="Other screen sizes" hint="Beta" collapsible defaultOpen={false}>
               <ViewportComparisonPanel scanUrl={scanUrl} currentViolations={violations} />
             </HelperCard>
-            {scanUrl && (
-              <HelperCard icon={Layers} title="Go deeper">
-                <p className="text-xs text-body mt-0 mb-2 leading-snug">Keyboard navigation, color contrast, focus order and more with Assistive Testing.</p>
-                <AssistiveTestDropdown scanUrl={scanUrl} sessionId={sessionId} />
-              </HelperCard>
-            )}
           </div>
         </div>
       )}

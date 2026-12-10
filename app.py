@@ -54,6 +54,7 @@ from services.url_processor import (
     run_color_contrast_assisted_test,
     run_page_structure_assisted_test,
     run_forms_accessibility_test,
+    run_screen_reader_test,
     run_assistive_modules,
 )
 from services import db
@@ -465,16 +466,45 @@ def _refuse_assisted_on_hosted_server(data):
     return None
 
 
+@app.route("/api/site-login", methods=["GET", "POST", "DELETE"])
+@require_auth
+def api_site_login():
+    """"Sign in to this site": GET status, POST {url, action: "open"|"done"},
+    DELETE forget. The person signs in their own way in a window on this PC."""
+    from backend.services.crawl_task import (finish_site_login, forget_site_login,
+                                             open_site_login, site_login_status)
+    from services.url_validation import validate_url_for_scan
+    data = request.get_json(silent=True) or {}
+    url = (request.args.get("url") or data.get("url") or "").strip()
+    try:
+        validate_url_for_scan(url)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc) or "Enter a valid URL"}), 400
+    if request.method == "DELETE":
+        forget_site_login(url)
+    elif request.method == "POST":
+        if data.get("action") == "done":
+            return jsonify({"ok": True, **finish_site_login(url)})
+        if Config.IS_PRODUCTION:
+            return jsonify({"ok": False, "error": "Signing in yourself only works when the tool runs on your own computer"}), 400
+        open_site_login(url)
+    return jsonify({"ok": True, **site_login_status(url)})
+
+
 def _parse_login(data: dict):
     """Pages behind a login: {url, username, password, usernameSelector?, passwordSelector?}.
     Used for this run only — never stored or logged. Returns (login or None,
     assisted, error response or None)."""
     assisted = bool(data.get("assisted"))
     raw_login = data.get("login") if isinstance(data.get("login"), dict) else {}
-    if not (raw_login.get("url") or "").strip():
+    # No login URL: open the page being scanned; the site sends a signed-out
+    # visitor to its own sign-in from there.
+    url = (raw_login.get("url") or "").strip() or (raw_login and (data.get("url") or "").strip())
+    if not url:
         return None, assisted, None
     login = {
-        "url": raw_login["url"].strip(),
+        "url": url,
+        "from_page": not (raw_login.get("url") or "").strip(),
         "username": (raw_login.get("username") or "").strip(),
         "password": raw_login.get("password") or "",
         "username_selector": (raw_login.get("usernameSelector") or "").strip() or None,
@@ -776,9 +806,32 @@ def api_assisted_forms():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+@app.route("/api/assisted/screen-reader", methods=["POST"])
+@require_auth
+def api_assisted_screen_reader():
+    """Screen reader readiness: accessibility-tree names, plus a live dialog focus test."""
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip()
+    if not url:
+        return jsonify({"ok": False, "error": "Missing or empty 'url'"}), 400
+    try:
+        if refused := _refuse_assisted_on_hosted_server(data):
+            return refused
+        result = run_screen_reader_test(url, assisted=bool(data.get("assisted")))
+        if db.is_ready():
+            try:
+                db.save_assistive_scan("screen-reader", url, bool(result.get("passed", False)), result, user_id=g.current_user_id)
+            except Exception as _e:
+                logging.warning("Failed to persist screen-reader scan: %s", _e)
+        return jsonify({"ok": True, "result": result})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
 # Module id -> the scan_type its single-module endpoint stores in history.
 _ASSISTIVE_HISTORY_TYPE = {"keyboard": "keyboard", "color-contrast": "contrast",
-                           "page-structure": "page-structure", "forms": "forms"}
+                           "page-structure": "page-structure", "forms": "forms",
+                           "screen-reader": "screen-reader"}
 
 
 @app.route("/api/assisted/run", methods=["POST"])
@@ -787,7 +840,8 @@ def api_assisted_run():
     """Run several Assistive Testing modules on one page load (one browser)
     instead of one load per module. Body: {url, modules: [...], assisted}.
     Returns {ok, results: {module: result}}; each module is saved to history
-    exactly as its own endpoint would."""
+    exactly as its own endpoint would, unless saveHistory is false: a page
+    audit runs every module too, and is already in history as one Page scan."""
     data = request.get_json(silent=True) or {}
     url = (data.get("url") or "").strip()
     modules = [m for m in (data.get("modules") or []) if m in _ASSISTIVE_HISTORY_TYPE]
@@ -801,7 +855,7 @@ def api_assisted_run():
         results = run_assistive_modules(url, modules, assisted=bool(data.get("assisted")))
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
-    if db.is_ready():
+    if db.is_ready() and data.get("saveHistory", True) is not False:
         for module, result in results.items():
             try:
                 db.save_assistive_scan(_ASSISTIVE_HISTORY_TYPE[module], url, bool(result.get("passed", False)), result, user_id=g.current_user_id)
@@ -1014,7 +1068,12 @@ def api_crawl_page_summary(crawl_id):
     payloads = db.get_crawl_page_payloads(crawl_id)
     # what Auto Fix already did on each page — survives leaving the page, so
     # Fix all isn't offered again for issues that already have an open PR
-    fixes = db.get_page_fixes(_fix_scope(), [u for u, _ in payloads])
+    urls = [u for u, _ in payloads]
+    fixes = db.get_page_fixes(_fix_scope(), urls)
+    # PRs closed or merged on GitHub would otherwise still show "waiting approval"
+    if _refresh_pr_states(_fix_scope(), [{"id": f.get("fix_id"), "page_url": url, **f}
+                                         for url, rules in fixes.items() for f in rules.values()]):
+        fixes = db.get_page_fixes(_fix_scope(), urls)
     return jsonify({"ok": True, "pages": {
         url: page_summary(payload, ai, RULES_WITH_FALLBACK) | {"fixes": fixes.get(url, {})}
         for url, payload in payloads}})
@@ -1513,7 +1572,12 @@ def api_crawl_root_causes(crawl_id):
     if not db.is_ready():
         return jsonify({"ok": False, "error": "Database not configured"}), 503
     groups = _crawl_root_causes(crawl_id)
-    states = db.get_fix_states(_fix_scope(), [p["signature"] for grp in groups for p in grp["pages"]])
+    sigs = [p["signature"] for grp in groups for p in grp["pages"]]
+    states = db.get_fix_states(_fix_scope(), sigs)
+    sample = {grp["rule_id"]: grp["sample"]["page_url"] for grp in groups}  # any page of the site finds its repo
+    if _refresh_pr_states(_fix_scope(), [{"id": f.get("fix_id"), "page_url": sample.get(rule), **f}
+                                         for (rule, _), f in states.items() if sample.get(rule)]):
+        states = db.get_fix_states(_fix_scope(), sigs)
     from services.crawler import normalize_url
     total_pages = len({normalize_url(u) for u, _ in db.get_crawl_page_payloads(crawl_id)}) if groups else 0
     crawled_at = (db.get_crawl_job(crawl_id) or {}).get("created_at") or ""
@@ -1903,14 +1967,23 @@ def _refresh_fix_reviews(scope, fixes):
     """Ask the git provider who approved / merged each still-open PR and store
     it (compliance audit trail). Merged and closed PRs never change, so they
     are skipped. Returns the fixes list re-read from the DB."""
+    todo = _refresh_pr_states(scope, fixes)
+    return db.get_fixes(scope, limit=len(fixes) or 50) if todo else fixes
+
+
+def _refresh_pr_states(scope, fixes) -> bool:
+    """Ask the git provider for the current state of every PR still stored as
+    open (someone may have merged or closed it on GitHub) and store it.
+    Each fix: {id, pr_url, page_url, pr_state, user_id?}. True if any was checked."""
     from concurrent.futures import ThreadPoolExecutor
     from backend.services.auto_fix_service import get_pull_request_review
-    todo = [f for f in fixes if f.get("pr_url") and f.get("pr_state") not in ("merged", "closed")]
+    todo = [f for f in fixes if f.get("id") and f.get("pr_url") and f.get("pr_state") not in ("merged", "closed")]
     links = {}
+    me = g.current_user_id  # read here: Flask's g isn't available inside the worker threads
 
     def one(fix):
         m = _PR_NUMBER_RE.search(fix["pr_url"])
-        link = links.get(fix["page_url"]) or db.get_repo_link_for_url(fix["page_url"], fix.get("user_id") or g.current_user_id)
+        link = links.get(fix["page_url"]) or db.get_repo_link_for_url(fix["page_url"], fix.get("user_id") or me)
         if not m or not link or not link.get("access_token"):
             return
         links[fix["page_url"]] = link
@@ -1922,7 +1995,7 @@ def _refresh_fix_reviews(scope, fixes):
     if todo:
         with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(one, todo))
-    return db.get_fixes(scope, limit=len(fixes) or 50) if todo else fixes
+    return bool(todo)
 
 
 @app.route("/api/fixes", methods=["GET"])
@@ -3006,6 +3079,15 @@ def api_repo_link_pr_check(link_id):
     if not link:
         return jsonify({"ok": False, "error": "Repo link not found"}), 404
     link["provider"] = link.get("provider") or "github"
+    if link["provider"] == "azure":
+        # ponytail: manual steps; automate (build definition + Build Validation policy) once tested on a real Azure org
+        api_url = Config.APP_BASE_URL.rstrip("/")
+        key = db.create_api_key(g.current_user_id, f"PR check — {setup._parse_repo('azure', link['repo_url'])}")
+        local = (urllib.parse.urlparse(api_url).hostname or "") in ("localhost", "127.0.0.1")
+        return jsonify({"ok": True, "manual": True, "file": "azure-pipelines.yml", "steps": setup.AZURE_STEPS,
+                        "yaml": setup.azure_yaml(api_url, link["site_url"]), "api_key": key["key"],
+                        "warning": f"Azure Pipelines can't reach {api_url}. Set APP_BASE_URL to the public address "
+                                   "and edit ADA_API_URL in the file." if local else None})
     if link["provider"] not in setup.PROVIDER_NAMES or not link.get("access_token"):
         return jsonify({"ok": False, "error": "PR checks can be turned on for GitHub, GitLab and Bitbucket repos"}), 400
     name = setup.PROVIDER_NAMES[link["provider"]]

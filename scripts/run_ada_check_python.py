@@ -11,10 +11,11 @@ Usage: python scripts/run_ada_check_python.py <url>
 """
 import base64
 import json
-import logging
 import re
 import sys
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -181,6 +182,29 @@ class BotBlocked(RuntimeError):
     """The site showed a bot-protection check instead of the page."""
 
 
+_audits_running = 0
+_audits_lock = threading.Lock()
+
+
+@contextmanager
+def audit_running():
+    """Marks a page audit in progress. A running crawl (3 browsers, ~6 GB on a
+    heavy site) waits before its next page meanwhile, so the audit someone is
+    watching isn't starved: 11.6 s vs ~7 s measured during a crawl, 2026-12-09."""
+    global _audits_running
+    with _audits_lock:
+        _audits_running += 1
+    try:
+        yield
+    finally:
+        with _audits_lock:
+            _audits_running -= 1
+
+
+def audits_running() -> bool:
+    return _audits_running > 0
+
+
 def can_ask_person() -> bool:
     """A visible window only helps when the backend runs on the person's own
     PC: a hosted server has no screen (and no one at it)."""
@@ -191,17 +215,6 @@ def can_ask_person() -> bool:
         return False
 
 
-def with_person_fallback(run, assisted: bool = False):
-    """run(assisted) hidden first. If the site wants a person (a "verify you
-    are human" check), run it again in a visible window on this PC, where the
-    person completes the check. No setting: the window only appears when asked."""
-    try:
-        return run(assisted)
-    except BotBlocked:
-        if assisted or not can_ask_person():
-            raise
-        logging.getLogger(__name__).info("Site wants a person: reopening in a visible browser")
-        return run(True)
 _CHALLENGE_VENDORS = (("captcha-delivery.com", "DataDome"), ("_incapsula_resource", "Imperva"),
                       ("px-captcha", "PerimeterX"), ("cf-chl", "Cloudflare"), ("cloudflare", "Cloudflare"),
                       ("akamai", "Akamai"))
@@ -236,6 +249,10 @@ def bot_challenge_reason(status: int | None, title: str, html: str) -> str | Non
     if not (page_marker or any(t.startswith(x) for x in _CHALLENGE_TITLES) or status in (401, 403, 429)
             or (status == 503 and vendor) or (_challenge_only(h) and "<a " not in h)):
         return None
+    if status == 429:  # a speed limit, not a "verify you're human" check: passing a check doesn't lift it
+        return (f"The site is limiting requests from this computer ({vendor or 'rate limit'}, HTTP 429: too many "
+                "requests), so it showed a 'slow down' page, not the site. This usually clears in a few minutes. "
+                "Don't run crawls of this site at the same time, then scan again.")
     return (f"Blocked by the site's bot protection ({vendor or 'security check'}"
             f"{f', HTTP {status}' if status else ''}): the scanner was shown a verification page, "
             "not the site, so no valid results. Ask the site owner to allowlist the scanner, then scan again.")
@@ -336,6 +353,9 @@ def run_axe_playwright(url: str, include_best_practices: bool = False, assisted:
         from backend.services.crawl_task import sign_in
         from services.crawler import get_root_domain
         session, _, assisted = sign_in(login, get_root_domain(url), assisted, "scan")
+    else:  # signed in earlier with "Sign in to this site"
+        from backend.services.crawl_task import load_site_login
+        session = load_site_login(url)
 
     axe = Axe()
     with sync_playwright() as playwright:
@@ -376,9 +396,22 @@ def run_axe_playwright(url: str, include_best_practices: bool = False, assisted:
                 "the check in the window that opens.")
         if blocked:
             raise BotBlocked(blocked)
-        if session:
-            from backend.services.crawl_task import _shows_login_page
-            from services.crawler import normalize_url
+        if session and not login:  # "Sign in to this site" session
+            from backend.services.crawl_task import _signed_in, forget_site_login
+            from services.crawler import get_root_domain as _root
+            # Sent to a sign-in page the scanned address itself doesn't look like.
+            if _signed_in(url, None, _root(url)) and not _signed_in(page.url, None, _root(url)):
+                forget_site_login(url)
+                raise RuntimeError("Your saved sign-in for this site has expired, so this page was not scored. "
+                                   "Click \"Sign in to this site\" again, then run the audit.")
+        elif session:
+            from backend.services.crawl_task import _shows_login_page, _signed_in, forget_login
+            from services.crawler import normalize_url, get_root_domain
+            login_url = None if login.get("from_page") else login["url"]
+            if session.get("saved") and not _signed_in(page.url, login_url, get_root_domain(url)):
+                forget_login(login)
+                raise RuntimeError("The saved login has expired, so this page was not scored. "
+                                   "Run the scan again and sign in once in the window that opens.")
             if normalize_url(url) != normalize_url(login["url"]) and _shows_login_page(
                     page, login["url"], session.get("loginForm")):
                 raise RuntimeError("Not logged in on this page: the site showed its login page instead, so it "

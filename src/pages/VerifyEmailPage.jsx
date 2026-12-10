@@ -114,6 +114,8 @@ export default function VerifyEmailPage({ dark, toggleDark }) {
                       required
                       value={resendEmail}
                       onChange={e => setResendEmail(e.target.value)}
+                      aria-label="Email address"
+                      autoComplete="email"
                       placeholder="you@company.com"
                       className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-ink text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-teal"
                     />

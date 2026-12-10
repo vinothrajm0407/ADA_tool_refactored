@@ -1,9 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Loader2, AlertCircle, Copy, Check } from 'lucide-react';
 import ScoreGauge from './ScoreGauge';
 import StatusBadge from './StatusBadge';
 import IssueCard from './IssueCard';
 import { getRuleTitle } from '../../config/axeFixGuidance';
+import { MODULES } from '../../config/assistiveModules';
+
+// Assistive module results stored with a crawled page ({module: result}):
+// pass/fail per module and the names of the checks that failed.
+function AssistiveSummary({ assistive }) {
+  const entries = Object.entries(assistive || {});
+  if (entries.length === 0) return null;
+  return (
+    <div>
+      <p className="text-xs font-body font-medium text-body uppercase tracking-wide mb-1.5">Assistive tests</p>
+      <ul className="list-none m-0 p-0 space-y-1.5">
+        {entries.map(([id, r]) => {
+          const label = MODULES.find((m) => m.id === id)?.label ?? id;
+          const failed = (r?.checks ?? []).filter((c) => !c.passed);
+          const error = r?.ok === false || (!(r?.checks ?? []).length && r?.errors?.length);
+          return (
+            <li key={id} className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-ink">{label}</span>
+                {error
+                  ? <span className="text-xs font-semibold text-amber-800">Not run</span>
+                  : failed.length === 0
+                    ? <span className="text-xs font-semibold text-sage-700 inline-flex items-center gap-1"><Check size={12} aria-hidden="true" /> Passed</span>
+                    : <span className="text-xs font-semibold text-coral-700">{failed.length} failed check{failed.length !== 1 ? 's' : ''}</span>}
+              </div>
+              {error && <p className="text-[11.5px] text-body m-0 mt-0.5">{r?.errors?.[0]}</p>}
+              {!error && failed.length > 0 && (
+                <ul className="list-disc pl-4 m-0 mt-1 text-[11.5px] text-body space-y-0.5">
+                  {failed.map((c, i) => <li key={c.id ?? i}>{c.label}{c.details ? ` — ${c.details}` : ''}</li>)}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 function wcagTagFrom(tags) {
   if (!Array.isArray(tags)) return null;
@@ -81,6 +119,20 @@ function FixStatusLine({ fix }) {
 
 export default function DetailsDrawer({ row, onClose, onOpenFullReport }) {
   const [copied, setCopied] = useState(false);
+  const closeRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const isOpen = !!row;
+
+  // Dialog basics: focus Close on open, Escape closes, focus returns to the opener.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const prev = document.activeElement;
+    closeRef.current?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') onCloseRef.current?.(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
+  }, [isOpen]);
 
   if (!row) return null;
 
@@ -127,12 +179,14 @@ export default function DetailsDrawer({ row, onClose, onOpenFullReport }) {
         className="relative h-full w-full max-w-md bg-white flex flex-col"
         role="dialog"
         aria-modal="true"
-        aria-label="Page Details"
+        aria-labelledby="details-drawer-title"
       >
         {/* Header */}
         <div className="p-5 border-b border-gray-100 flex items-center justify-between shrink-0">
-          <h2 className="font-heading text-lg text-ink">Page Details</h2>
+          <h2 id="details-drawer-title" className="font-heading text-lg text-ink">Page Details</h2>
           <button
+            ref={closeRef}
+            type="button"
             onClick={onClose}
             className="btn-ghost p-1.5 rounded-xl text-body hover:text-ink transition-colors"
             aria-label="Close drawer"
@@ -253,6 +307,8 @@ export default function DetailsDrawer({ row, onClose, onOpenFullReport }) {
               )}
             </div>
           )}
+
+          <AssistiveSummary assistive={row.assistive} />
 
           {/* Recommended Next Step */}
           <div className="rounded-2xl bg-teal/5 border border-teal/20 p-4">
